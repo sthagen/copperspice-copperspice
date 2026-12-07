@@ -432,6 +432,7 @@ void QXcbConnection::initializeScreens()
 {
    xcb_screen_iterator_t it = xcb_setup_roots_iterator(m_setup);
    int xcbScreenNumber = 0;    // screen number in the xcb sense
+
    QXcbScreen *primaryScreen = nullptr;
 
    while (it.rem) {
@@ -472,15 +473,17 @@ void QXcbConnection::initializeScreens()
             if (outputCount) {
                timestamp = resources_current->config_timestamp;
                outputs = xcb_randr_get_screen_resources_current_outputs(resources_current.data());
+
             } else {
-               xcb_randr_get_screen_resources_cookie_t resourcesCookie =
+               xcb_randr_get_screen_resources_cookie_t tmpResourcesCookie =
                   xcb_randr_get_screen_resources(xcb_connection(), xcbScreen->root);
 
-               resources.reset(xcb_randr_get_screen_resources_reply(xcb_connection(), resourcesCookie, &error));
+               resources.reset(xcb_randr_get_screen_resources_reply(xcb_connection(), tmpResourcesCookie, &error));
 
-               if (!resources || error) {
+               if (! resources || error) {
                   qWarning("QXcbConnection::initializeScreens() Failed to obtain the screen resources");
                   free(error);
+
                } else {
                   timestamp = resources->config_timestamp;
                   outputCount = xcb_randr_get_screen_resources_outputs_length(resources.data());
@@ -495,7 +498,7 @@ void QXcbConnection::initializeScreens()
                QScopedPointer<xcb_randr_get_output_primary_reply_t, QMallocDeleter> primary(
                   xcb_randr_get_output_primary_reply(xcb_connection(), primaryCookie, &error));
 
-               if (!primary || error) {
+               if (! primary || error) {
                   qWarning("QXcbConnection::initializeScreens() Failed to obtain the primary output of the screen");
                   free(error);
 
@@ -503,7 +506,7 @@ void QXcbConnection::initializeScreens()
                   for (int i = 0; i < outputCount; i++) {
                      QScopedPointer<xcb_randr_get_output_info_reply_t, QMallocDeleter> output(
                         xcb_randr_get_output_info_reply(xcb_connection(),
-                           xcb_randr_get_output_info_unchecked(xcb_connection(), outputs[i], timestamp), nullptr));
+                        xcb_randr_get_output_info_unchecked(xcb_connection(), outputs[i], timestamp), nullptr));
 
                      // Invalid, disconnected or disabled output
                      if (output == nullptr) {
@@ -540,7 +543,7 @@ void QXcbConnection::initializeScreens()
                      // always available if primary->output is XCB_NONE
                      // or currently disconnected output.
                      if (m_primaryScreenNumber == xcbScreenNumber) {
-                        if (!primaryScreen || (primary && outputs[i] == primary->output)) {
+                        if (! primaryScreen || (primary && outputs[i] == primary->output)) {
                            if (primaryScreen) {
                               primaryScreen->setPrimary(false);
                            }
@@ -561,19 +564,22 @@ void QXcbConnection::initializeScreens()
          xcb_xinerama_query_screens_reply_t *screens = xcb_xinerama_query_screens_reply(m_connection, cookie, nullptr);
 
          if (screens) {
-            xcb_xinerama_screen_info_iterator_t it = xcb_xinerama_query_screens_screen_info_iterator(screens);
+            xcb_xinerama_screen_info_iterator_t iter = xcb_xinerama_query_screens_screen_info_iterator(screens);
 
-            while (it.rem) {
-               xcb_xinerama_screen_info_t *screen_info = it.data;
-               QXcbScreen *screen = new QXcbScreen(this, virtualDesktop, XCB_NONE, nullptr, screen_info, it.index);
+            while (iter.rem) {
+               xcb_xinerama_screen_info_t *screen_info = iter.data;
+
+               QXcbScreen *screen = new QXcbScreen(this, virtualDesktop, XCB_NONE, nullptr, screen_info, iter.index);
                siblings << screen;
                m_screens << screen;
-               xcb_xinerama_screen_info_next(&it);
+
+               xcb_xinerama_screen_info_next(&iter);
             }
 
             free(screens);
          }
       }
+
       if (siblings.isEmpty()) {
          // If there are no XRandR outputs or XRandR extension is missing,
          // then create a fake/legacy screen.
@@ -694,7 +700,7 @@ QXcbConnection::QXcbConnection(QXcbNativeInterface *nativeInterface, bool canGra
       initializeXRandr();
    }
 
-   if (!has_randr_extension) {
+   if (! has_randr_extension) {
       initializeXinerama();
    }
 
@@ -703,6 +709,7 @@ QXcbConnection::QXcbConnection(QXcbNativeInterface *nativeInterface, bool canGra
 
    initializeXRender();
 
+   //
    m_xi2Enabled = false;
 
    if (qgetenv("QT_XCB_NO_XI2").isEmpty()) {
@@ -1132,21 +1139,21 @@ void QXcbConnection::handleXcbError(xcb_generic_error_t *error)
 
 static Qt::MouseButtons translateMouseButtons(int s)
 {
-   Qt::MouseButtons ret = Qt::EmptyFlag;
+   Qt::MouseButtons retval = Qt::EmptyFlag;
 
    if (s & XCB_BUTTON_MASK_1) {
-      ret |= Qt::LeftButton;
+      retval |= Qt::LeftButton;
    }
 
    if (s & XCB_BUTTON_MASK_2) {
-      ret |= Qt::MiddleButton;
+      retval |= Qt::MiddleButton;
    }
 
    if (s & XCB_BUTTON_MASK_3) {
-      ret |= Qt::RightButton;
+      retval |= Qt::RightButton;
    }
 
-   return ret;
+   return retval;
 }
 
 Qt::MouseButton QXcbConnection::translateMouseButton(xcb_button_t s)
@@ -1756,7 +1763,10 @@ xcb_window_t QXcbConnection::getQtSelectionOwner()
 {
    if (!m_qtSelectionOwner) {
       xcb_screen_t *xcbScreen = primaryVirtualDesktop()->screen();
-      int x = 0, y = 0, w = 3, h = 3;
+      int x = 0;
+      int y = 0;
+      int w = 3;
+      int h = 3;
 
       m_qtSelectionOwner = xcb_generate_id(xcb_connection());
 
@@ -1906,8 +1916,10 @@ bool QXcbConnection::compressEvent(xcb_generic_event_t *event, int currentIndex,
       if (isXIType(event, m_xiOpCode, XI_TouchUpdate)) {
          xXIDeviceEvent *xiDeviceEvent = reinterpret_cast<xXIDeviceEvent *>(event);
          uint32_t id = xiDeviceEvent->detail % INT_MAX;
+
          for (int j = nextIndex; j < eventqueue->size(); ++j) {
             xcb_generic_event_t *next = eventqueue->at(j);
+
             if (!isValid(next)) {
                continue;
             }
@@ -2550,10 +2562,10 @@ bool QXcbConnection::xi2MouseEvents() const
 {
    static bool mouseViaXI2 = qgetenv("QT_XCB_NO_XI2_MOUSE").isEmpty();
 
-   // FIXME: Don't use XInput2 mouse events when Xinerama extension
-   // is enabled, because it causes problems with multi-monitor setup.
+   // ### do not use XInput2 mouse events when Xinerama extension
+   // is enabled because it causes problems with multi-monitor setup.
 
-   return mouseViaXI2 && !has_xinerama_extension;
+   return mouseViaXI2 && ! has_xinerama_extension;
 }
 
 static int xi2ValuatorOffset(unsigned char *maskPtr, int maskLen, int number)

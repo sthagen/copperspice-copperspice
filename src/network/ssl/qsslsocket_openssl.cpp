@@ -61,69 +61,7 @@ bool QSslSocketPrivate::s_libraryLoaded = false;
 bool QSslSocketPrivate::s_loadedCiphersAndCerts = false;
 bool QSslSocketPrivate::s_loadRootCertsOnDemand = false;
 
-#if OPENSSL_VERSION_NUMBER >= 0x10001000L
 int QSslSocketBackendPrivate::s_indexForSSLExtraData = -1;
-#endif
-
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-
-class QOpenSslLocks
-{
- public:
-   QOpenSslLocks()
-   {
-      QRecursiveMutexLocker locker(&locksLocker);
-      int numLocks = q_CRYPTO_num_locks();
-
-      locks = new QRecursiveMutex *[numLocks];
-      std::fill(locks, locks + numLocks, nullptr);
-   }
-
-   ~QOpenSslLocks() {
-      QRecursiveMutexLocker locker(&locksLocker);
-
-      for (int i = 0; i < q_CRYPTO_num_locks(); ++i) {
-         delete locks[i];
-      }
-      delete[] locks;
-
-      QSslSocketPrivate::deinitialize();
-   }
-
-   QRecursiveMutex *lock(int num) {
-      QRecursiveMutexLocker locker(&locksLocker);
-      QRecursiveMutex *retval = locks[num];
-
-      if (retval == nullptr) {
-         retval = new QRecursiveMutex();
-         locks[num] = retval;
-      }
-
-      return retval;
-   }
-
-   QRecursiveMutex *globalLock() {
-      return &locksLocker;
-   }
-
-   QRecursiveMutex *initLock() {
-      return &initLocker;
-   }
-
- private:
-   QRecursiveMutex initLocker;
-   QRecursiveMutex locksLocker;
-
-   QRecursiveMutex **locks;
-};
-
-static QOpenSslLocks *openssl_locks()
-{
-   static QOpenSslLocks retval;
-   return &retval;
-}
-
-#endif
 
 QString QSslSocketBackendPrivate::getErrorsFromOpenSsl()
 {
@@ -134,52 +72,35 @@ QString QSslSocketBackendPrivate::getErrorsFromOpenSsl()
       if (! errorString.isEmpty()) {
          errorString.append(", ");
       }
+
       const char *error = q_ERR_error_string(errNum, nullptr);
       errorString.append(QString::fromLatin1(error)); // error is ascii according to man ERR_error_string
    }
+
    return errorString;
 }
 
 extern "C" {
 
-// Multi-threading is taken care of by OpenSSL from 1.1.0.
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-   static void locking_function(int mode, int lockNumber, const char *, int)
-   {
-      QRecursiveMutex *mutex = openssl_locks()->lock(lockNumber);
-
-      // Lock or unlock it
-      if (mode & CRYPTO_LOCK) {
-         mutex->lock();
-      } else {
-         mutex->unlock();
-      }
-   }
-
-   static unsigned long id_function()
-   {
-      return (quintptr)QThread::currentThreadId();
-   }
-#endif
-
-#if OPENSSL_VERSION_NUMBER >= 0x10001000L && ! defined(OPENSSL_NO_PSK)
+#if ! defined(OPENSSL_NO_PSK)
    static unsigned int q_ssl_psk_client_callback(SSL *ssl, const char *hint,
          char *identity, unsigned int max_identity_len, unsigned char *psk, unsigned int max_psk_len)
    {
       QSslSocketBackendPrivate *d = reinterpret_cast<QSslSocketBackendPrivate *>(
-               q_SSL_get_ex_data(ssl, QSslSocketBackendPrivate::s_indexForSSLExtraData));
+            q_SSL_get_ex_data(ssl, QSslSocketBackendPrivate::s_indexForSSLExtraData));
 
       Q_ASSERT(d);
+
       return d->tlsPskClientCallback(hint, identity, max_identity_len, psk, max_psk_len);
    }
 #endif
 
-}      // extern "C"
+}
 
 QSslSocketBackendPrivate::QSslSocketBackendPrivate()
    : ssl(nullptr), readBio(nullptr), writeBio(nullptr), session(nullptr)
 {
-   // Calls SSL_library_init().
+   // Calls SSL_library_init()
    ensureInitialized();
 }
 
@@ -193,8 +114,7 @@ QSslCipher QSslSocketBackendPrivate::QSslCipher_from_SSL_CIPHER(SSL_CIPHER *ciph
    QSslCipher ciph;
 
    char buf [256];
-   QString descriptionOneLine = QString::fromLatin1(q_SSL_CIPHER_description(cipher, buf, sizeof(buf)));
-
+   QString descriptionOneLine  = QString::fromLatin1(q_SSL_CIPHER_description(cipher, buf, sizeof(buf)));
    QStringList descriptionList = descriptionOneLine.split(' ', QStringParser::SkipEmptyParts);
 
    if (descriptionList.size() > 5) {
@@ -234,14 +154,13 @@ QSslCipher QSslSocketBackendPrivate::QSslCipher_from_SSL_CIPHER(SSL_CIPHER *ciph
       }
 
       ciph.d->exportable = (descriptionList.size() > 6 && descriptionList.at(6) == "export");
-
       ciph.d->bits = q_SSL_CIPHER_get_bits(cipher, &ciph.d->supportedBits);
    }
 
    return ciph;
 }
 
-// This list is shared between all threads and protected by a mutex.
+// This list is shared between all threads and protected by a mutex
 // Investigate using thread local storage instead
 
 struct QSslErrorList {
@@ -258,7 +177,7 @@ static QSslErrorList *_q_sslErrorList()
 int q_X509Callback(int ok, X509_STORE_CTX *ctx)
 {
    if (! ok) {
-      // Store the error and at which depth the error was detected.
+      // Store the error and at which depth the error was detected
       _q_sslErrorList()->errors << qMakePair<int, int>(q_X509_STORE_CTX_get_error(ctx), q_X509_STORE_CTX_get_error_depth(ctx));
 
 #if defined(CS_SHOW_DEBUG_NETWORK)
@@ -274,19 +193,22 @@ int q_X509Callback(int ok, X509_STORE_CTX *ctx)
                         << "OU=" << cert.issuerInfo(QSslCertificate::OrganizationalUnitName)
                         << "C=" << cert.issuerInfo(QSslCertificate::CountryName)
                         << "ST=" << cert.issuerInfo(QSslCertificate::StateOrProvinceName);
+
          qDebug() << "Subject:" << "O=" << cert.subjectInfo(QSslCertificate::Organization)
                         << "CN=" << cert.subjectInfo(QSslCertificate::CommonName)
                         << "L=" << cert.subjectInfo(QSslCertificate::LocalityName)
                         << "OU=" << cert.subjectInfo(QSslCertificate::OrganizationalUnitName)
                         << "C=" << cert.subjectInfo(QSslCertificate::CountryName)
                         << "ST=" << cert.subjectInfo(QSslCertificate::StateOrProvinceName);
+
          qDebug() << "Valid:" << cert.effectiveDate() << '-' << cert.expiryDate();
       }
 #endif
    }
 
-   // Always return OK to allow verification to continue. We're handle the
-   // errors gracefully after collecting all errors, after verification has completed.
+   // Always return OK to allow verification to continue. Handle the errors gracefully after collecting
+   // all errors, after verification has completed.
+
    return 1;
 }
 
@@ -303,30 +225,27 @@ long QSslSocketBackendPrivate::setupOpenSslOptions(QSsl::SslProtocol protocol, Q
    } else if (protocol == QSsl::TlsV1_0_OrLater) {
       options = SSL_OP_ALL | SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3;
 
-#if OPENSSL_VERSION_NUMBER >= 0x10001000L
-      // Choosing Tlsv1_1_OrLater or TlsV1_2_OrLater on OpenSSL < 1.0.1 will cause an
-      // error in QSslContext::fromConfiguration, meaning we will never get here.
-
    } else if (protocol == QSsl::TlsV1_1_OrLater) {
       options = SSL_OP_ALL | SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 | SSL_OP_NO_TLSv1;
 
    } else if (protocol == QSsl::TlsV1_2_OrLater) {
       options = SSL_OP_ALL | SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 | SSL_OP_NO_TLSv1 | SSL_OP_NO_TLSv1_1;
-#endif
 
    } else {
       options = SSL_OP_ALL;
+
    }
 
-   // This option is disabled by default, so we need to be able to clear it
+   // This option is disabled by default so we need to be able to clear it
    if (sslOptions & QSsl::SslOptionDisableEmptyFragments) {
       options |= SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS;
-   } else  {
+   } else {
       options &= ~SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS;
    }
 
 #ifdef SSL_OP_ALLOW_UNSAFE_LEGACY_RENEGOTIATION
-   // This option is disabled by default, so we need to be able to clear it
+   // This option is disabled by default so we need to be able to clear it
+
    if (sslOptions & QSsl::SslOptionDisableLegacyRenegotiation) {
       options &= ~SSL_OP_ALLOW_UNSAFE_LEGACY_RENEGOTIATION;
    } else {
@@ -345,12 +264,13 @@ long QSslSocketBackendPrivate::setupOpenSslOptions(QSsl::SslProtocol protocol, Q
       options |= SSL_OP_NO_COMPRESSION;
    }
 #endif
-   if (!(sslOptions & QSsl::SslOptionDisableServerCipherPreference)) {
+   if (! (sslOptions & QSsl::SslOptionDisableServerCipherPreference)) {
       options |= SSL_OP_CIPHER_SERVER_PREFERENCE;
    }
 
    return options;
 }
+
 bool QSslSocketBackendPrivate::initSslContext()
 {
    Q_Q(QSslSocket);
@@ -387,14 +307,16 @@ bool QSslSocketBackendPrivate::initSslContext()
 
       // Set server hostname on TLS extension. RFC4366 section 3.1 requires it in ACE format.
       QString tlsHostName = verificationPeerName.isEmpty() ? q->peerName() : verificationPeerName;
+
       if (tlsHostName.isEmpty()) {
          tlsHostName = hostName;
       }
 
       QByteArray ace = QUrl::toAce(tlsHostName);
+
       // only send the SNI header if the URL is valid and not an IP
-      if (! ace.isEmpty() && ! QHostAddress().setAddress(tlsHostName)
-            && ! (configuration.sslOptions & QSsl::SslOptionDisableServerNameIndication)) {
+      if (! ace.isEmpty() && ! QHostAddress().setAddress(tlsHostName) &&
+            ! (configuration.sslOptions & QSsl::SslOptionDisableServerNameIndication)) {
 
          if (ace.endsWith('.')) {
             ace.chop(1);
@@ -409,11 +331,11 @@ bool QSslSocketBackendPrivate::initSslContext()
    // Clear the session
    errorList.clear();
 
-   // Initialize memory BIOs for encryption and decryption.
+   // Initialize memory BIOs for encryption and decryption
    readBio  = q_BIO_new(q_BIO_s_mem());
    writeBio = q_BIO_new(q_BIO_s_mem());
 
-   if (! readBio || !writeBio) {
+   if (! readBio || ! writeBio) {
       // bad error code
       q->setErrorString(QSslSocket::tr("Error creating SSL session: %1").formatArg(getErrorsFromOpenSsl()));
       q->setSocketError(QAbstractSocket::UnknownSocketError);
@@ -422,7 +344,7 @@ bool QSslSocketBackendPrivate::initSslContext()
       return false;
    }
 
-   // Assign the bios.
+   // Assign the bios
    q_SSL_set_bio(ssl, readBio, writeBio);
 
    if (mode == QSslSocket::SslClientMode) {
@@ -431,16 +353,12 @@ bool QSslSocketBackendPrivate::initSslContext()
       q_SSL_set_accept_state(ssl);
    }
 
-#if OPENSSL_VERSION_NUMBER >= 0x10001000L
-   // Save a pointer to this object into the SSL structure.
-   if (q_SSLeay() >= 0x10001000L) {
-      q_SSL_set_ex_data(ssl, s_indexForSSLExtraData, this);
-   }
-#endif
+   // Save a pointer to this object into the SSL structure
+   q_SSL_set_ex_data(ssl, s_indexForSSLExtraData, this);
 
-#if OPENSSL_VERSION_NUMBER >= 0x10001000L && !defined(OPENSSL_NO_PSK)
+#if ! defined(OPENSSL_NO_PSK)
    // Set the client callback for PSK
-   if (q_SSLeay() >= 0x10001000L && mode == QSslSocket::SslClientMode) {
+   if (mode == QSslSocket::SslClientMode) {
       q_SSL_set_psk_client_callback(ssl, &q_ssl_psk_client_callback);
    }
 #endif
@@ -460,11 +378,6 @@ void QSslSocketBackendPrivate::destroySslContext()
 
 void QSslSocketPrivate::deinitialize()
 {
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-   q_CRYPTO_set_id_callback(nullptr);
-   q_CRYPTO_set_locking_callback(nullptr);
-   q_ERR_free_strings();
-#endif
 }
 
 bool QSslSocketPrivate::supportsSsl()
@@ -474,61 +387,33 @@ bool QSslSocketPrivate::supportsSsl()
 
 bool QSslSocketPrivate::ensureLibraryLoaded()
 {
-   if (!q_resolveOpenSslSymbols()) {
+   if (! q_resolveOpenSslSymbols()) {
       return false;
    }
 
-   // Check if the library itself needs to be initialized.
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-   QRecursiveMutexLocker locker(openssl_locks()->initLock());
-#endif
-
-   if (!s_libraryLoaded) {
+   if (! s_libraryLoaded) {
       s_libraryLoaded = true;
 
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-      // Initialize OpenSSL.
-      q_CRYPTO_set_id_callback(id_function);
-      q_CRYPTO_set_locking_callback(locking_function);
-
-      if (q_SSL_library_init() != 1) {
-         return false;
-      }
-
-      q_SSL_load_error_strings();
-      q_OpenSSL_add_all_algorithms();
-#else
       q_OPENSSL_init_crypto(0, nullptr);
       q_OPENSSL_init_ssl(0, nullptr);
-#endif
 
-#if OPENSSL_VERSION_NUMBER >= 0x10001000L && OPENSSL_VERSION_NUMBER < 0x10100000L
-      if (q_SSLeay() >= 0x10001000L) {
-         QSslSocketBackendPrivate::s_indexForSSLExtraData = q_SSL_get_ex_new_index(0L, nullptr, nullptr, nullptr, nullptr);
-      }
-
-#elif OPENSSL_VERSION_NUMBER >= 0x10100000L
       if (q_SSLeay() >= 0x10100000L) {
-         QSslSocketBackendPrivate::s_indexForSSLExtraData =
-                  q_CRYPTO_get_ex_new_index(CRYPTO_EX_INDEX_SSL, 0L, nullptr, nullptr, nullptr, nullptr);
+         QSslSocketBackendPrivate::s_indexForSSLExtraData = q_CRYPTO_get_ex_new_index(CRYPTO_EX_INDEX_SSL, 0L,
+               nullptr, nullptr, nullptr, nullptr);
       }
-#endif
 
-      // Initialize OpenSSL's random seed.
+      // Initialize OpenSSL's random seed
       if (! q_RAND_status()) {
          qWarning("QSslSocket::ensureLibraryLoaded() Random number generator not seeded, disabling SSL support");
          return false;
       }
    }
+
    return true;
 }
 
 void QSslSocketPrivate::ensureCiphersAndCertsLoaded()
 {
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-   QRecursiveMutexLocker locker(openssl_locks()->initLock());
-#endif
-
    if (s_loadedCiphersAndCerts) {
       return;
    }
@@ -537,6 +422,7 @@ void QSslSocketPrivate::ensureCiphersAndCertsLoaded()
 
    resetDefaultCiphers();
    resetDefaultEllipticCurves();
+
    // load symbols needed to receive certificates from system store
 
 #if defined(Q_OS_DARWIN)
@@ -552,12 +438,12 @@ void QSslSocketPrivate::ensureCiphersAndCertsLoaded()
       ptrSecTrustSettingsCopyCertificates = (PtrSecTrustSettingsCopyCertificates)
             securityLib.resolve("SecTrustSettingsCopyCertificates");
 
-      if (!ptrSecTrustSettingsCopyCertificates) {
+      if (! ptrSecTrustSettingsCopyCertificates) {
          // method was introduced in Leopard, use legacy method if it's not there
          ptrSecTrustCopyAnchorCertificates = (PtrSecTrustCopyAnchorCertificates)
                securityLib.resolve("SecTrustCopyAnchorCertificates");
 
-         if (!ptrSecTrustCopyAnchorCertificates) {
+         if (! ptrSecTrustCopyAnchorCertificates) {
             qWarning("QSslSocket::ensureCiphersAndCertsLoaded() Unable to resolve symbols in security library"); // should never happen
          }
       }
@@ -566,9 +452,8 @@ void QSslSocketPrivate::ensureCiphersAndCertsLoaded()
       qWarning("QSslSocket::ensureCiphersAndCertsLoaded() Unable to load security library");
    }
 
-
 #elif defined(Q_OS_UNIX) && ! defined(Q_OS_DARWIN)
-   // check whether we can enable on-demand root-cert loading (i.e. check whether the sym links are there)
+   // check whether we can enable on-demand root-cert loading (or example whether the sym links are there)
    QList<QByteArray> dirs = unixRootCertDirectories();
    QStringList symLinkFilter;
 
@@ -585,25 +470,22 @@ void QSslSocketPrivate::ensureCiphersAndCertsLoaded()
 #endif
 
    // if on-demand loading was not enabled, load the certs now
-   if (!s_loadRootCertsOnDemand) {
+   if (! s_loadRootCertsOnDemand) {
       setDefaultCaCertificates(systemCaCertificates());
    }
 
 #ifdef Q_OS_WIN
-   //Enabled for fetching additional root certs from windows update on windows 6+
-   //This flag is set false by setDefaultCaCertificates() indicating the app uses
-   //its own cert bundle rather than the system one.
-   //Same logic that disables the unix on demand cert loading.
-   //Unlike unix, we do preload the certificates from the cert store.
-   if ((QSysInfo::windowsVersion() & QSysInfo::WV_NT_based) >= QSysInfo::WV_6_0) {
-      s_loadRootCertsOnDemand = true;
-   }
+   // enabled for fetching additional root certs after a windows update
+
+   // flag is set false by setDefaultCaCertificates()
+   s_loadRootCertsOnDemand = true;
+
 #endif
 }
 
 void QSslSocketPrivate::ensureInitialized()
 {
-   if (!supportsSsl()) {
+   if (! supportsSsl()) {
       return;
    }
 
@@ -626,7 +508,8 @@ QString QSslSocketPrivate::sslLibraryVersionString()
    }
 
    const char *versionString = q_SSLeay_version(SSLEAY_VERSION);
-   if (!versionString) {
+
+   if (! versionString) {
       return QString();
    }
 
@@ -642,20 +525,14 @@ QString QSslSocketPrivate::sslLibraryBuildVersionString()
 {
    // store the version string as unicode and avoid false positives from Google
    // searching the playstore for old SSL versions
+
    return OPENSSL_VERSION_TEXT;
 }
 
 void QSslSocketPrivate::resetDefaultCiphers()
 {
-   SSL_CTX *myCtx;
-
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-   myCtx = q_SSL_CTX_new(q_SSLv23_client_method());
-#else
-   myCtx = q_SSL_CTX_new(q_TLS_client_method());
-#endif
-
-   SSL *mySsl = q_SSL_new(myCtx);
+   SSL_CTX *myCtx = q_SSL_CTX_new(q_TLS_client_method());
+   SSL *mySsl     = q_SSL_new(myCtx);
 
    QList<QSslCipher> ciphers;
    QList<QSslCipher> defaultCiphers;
@@ -671,8 +548,7 @@ void QSslSocketPrivate::resetDefaultCiphers()
             // Unconditionally exclude ADH and AECDH ciphers since they offer no MITM protection
 
             if (! ciph.name().toLower().startsWith("adh") &&
-                  ! ciph.name().toLower().startsWith("exp-adh") &&
-                  ! ciph.name().toLower().startsWith("aecdh")) {
+                  ! ciph.name().toLower().startsWith("exp-adh") && ! ciph.name().toLower().startsWith("aecdh")) {
                ciphers << ciph;
             }
 
@@ -710,10 +586,10 @@ void QSslSocketPrivate::resetDefaultEllipticCurves()
    }
 #endif
 
-   // set the list of supported ECs, but not the list
-   // of *default* ECs. OpenSSL doesn't like forcing an EC for the wrong
-   // ciphersuite, so don't try it -- leave the empty list to mean
+   // set the list of supported ECs, but not the list of *default* ECs. OpenSSL does not like forcing an EC
+   // for the wrong cipher suite, so do not try it,leave the empty list to mean the following:
    // "the implementation will choose the most suitable one".
+
    setDefaultSupportedEllipticCurves(curves);
 }
 
@@ -744,7 +620,7 @@ QList<QSslCertificate> QSslSocketPrivate::systemCaCertificates()
          status = ptrSecTrustCopyAnchorCertificates(&cfCerts);
       }
 
-      if (!status) {
+      if (! status) {
          CFIndex size = CFArrayGetCount(cfCerts);
          for (CFIndex i = 0; i < size; ++i) {
             SecCertificateRef cfCert = (SecCertificateRef)CFArrayGetValueAtIndex(cfCerts, i);
@@ -754,16 +630,18 @@ QList<QSslCertificate> QSslSocketPrivate::systemCaCertificates()
 
             if (data == nullptr) {
                qWarning("QSslSocket::systemCaCertificates() Error retrieving CA certificate from the system store");
+
             } else {
                QByteArray rawCert = QByteArray::fromRawData((const char *)CFDataGetBytePtr(data), CFDataGetLength(data));
                systemCerts.append(QSslCertificate::fromData(rawCert, QSsl::Der));
                CFRelease(data);
             }
          }
+
          CFRelease(cfCerts);
 
       } else {
-         // no detailed error handling here
+         // no detailed error handling
          qWarning("QSslSocket::systemCaCertificates() Unable to retrieve system CA certificates");
       }
    }
@@ -798,6 +676,7 @@ QList<QSslCertificate> QSslSocketPrivate::systemCaCertificates()
    QStringList nameFilters;
    QList<QByteArray> directories;
    QSsl::EncodingFormat platformEncodingFormat;
+
    directories = unixRootCertDirectories();
    nameFilters << QString("*.pem") << QString("*.crt");
    platformEncodingFormat = QSsl::Pem;
@@ -819,7 +698,7 @@ QList<QSslCertificate> QSslSocketPrivate::systemCaCertificates()
       systemCerts.append(QSslCertificate::fromPath(it.next(), platformEncodingFormat));
    }
 
-    // Fedora, Mandriva
+   // Fedora
    systemCerts.append(QSslCertificate::fromPath("/etc/pki/tls/certs/ca-bundle.crt", QSsl::Pem));
 
    // FreeBSD's ca_root_nss
@@ -845,8 +724,7 @@ void QSslSocketBackendPrivate::startClientEncryption()
       return;
    }
 
-   // Start connecting. This will place outgoing data in the BIO, so we
-   // follow up with calling transmit().
+   // Start connecting, this will place outgoing data in the BIO, follow up with calling transmit()
    startHandshake();
    transmit();
 }
@@ -859,11 +737,11 @@ void QSslSocketBackendPrivate::startServerEncryption()
       // report OpenSSL library failure
       q->setErrorString(QSslSocket::tr("Unable to init SSL Context: %1").formatArg(getErrorsFromOpenSsl()));
       q->setSocketError(QAbstractSocket::UnknownSocketError);
+
       return;
    }
 
-   // Start connecting. This will place outgoing data in the BIO, so we
-   // follow up with calling transmit().
+   // Start connecting. This will place outgoing data in the BIO, follow up with calling transmit()
    startHandshake();
    transmit();
 }
@@ -872,12 +750,13 @@ void QSslSocketBackendPrivate::transmit()
 {
    Q_Q(QSslSocket);
 
-   // If we do not have any SSL context, do not bother transmitting.
-   if (!ssl) {
+   // If we do not have any SSL context then do not bother transmitting
+   if (! ssl) {
       return;
    }
 
    bool transmitting;
+
    do {
       transmitting = false;
 
@@ -892,26 +771,26 @@ void QSslSocketBackendPrivate::transmit()
 
             if (writtenBytes <= 0) {
                int error = q_SSL_get_error(ssl, writtenBytes);
+
                // write can result in a want_write_error - not an error - continue transmitting
                if (error == SSL_ERROR_WANT_WRITE) {
                   transmitting = true;
                   break;
 
                } else if (error == SSL_ERROR_WANT_READ) {
-                  //write can result in a want_read error, possibly due to renegotiation, not an error, stop transmitting
+                  // write can result in a want_read error, possibly due to renegotiation, not an error, stop transmitting
                   transmitting = false;
                   break;
 
                } else {
 
-                  // ### Better error handling.
+                  // ### Better error handling
                   q->setErrorString(QSslSocket::tr("Unable to write data: %1").formatArg(getErrorsFromOpenSsl()));
                   q->setSocketError(QAbstractSocket::UnknownSocketError);
                   emit q->error(QAbstractSocket::UnknownSocketError);
 
                   return;
                }
-
             }
 
 #if defined(CS_SHOW_DEBUG_NETWORK)
@@ -930,7 +809,7 @@ void QSslSocketBackendPrivate::transmit()
 
          if (totalBytesWritten > 0) {
             // Do not emit bytesWritten() recursively.
-            if (!emittedBytesWritten) {
+            if (! emittedBytesWritten) {
                emittedBytesWritten = true;
                emit q->bytesWritten(totalBytesWritten);
                emittedBytesWritten = false;
@@ -938,7 +817,7 @@ void QSslSocketBackendPrivate::transmit()
          }
       }
 
-      // Check if we have any data to be written to the socket.
+      // Check if we have any data to be written to the socket
       QVarLengthArray<char, 4096> data;
       int pendingBytes;
 
@@ -960,18 +839,20 @@ void QSslSocketBackendPrivate::transmit()
             q->setErrorString(plainSocket->errorString());
             q->setSocketError(plainSocket->error());
             emit q->error(plainSocket->error());
+
             return;
          }
 
          transmitting = true;
       }
 
-      // Check if we've got any data to be read from the socket.
+      // Check if we have any data to be read from the socket
       if (!connectionEncrypted || !readBufferMaxSize || buffer.size() < readBufferMaxSize)
          while ((pendingBytes = plainSocket->bytesAvailable()) > 0) {
-            // Read encrypted data from the socket into a buffer.
+            // Read encrypted data from the socket into a buffer
 
             data.resize(pendingBytes);
+
             // just peek() here because q_BIO_write could write less data than expected
             int encryptedBytesRead = plainSocket->peek(data.data(), pendingBytes);
 
@@ -979,27 +860,29 @@ void QSslSocketBackendPrivate::transmit()
             qDebug() << "QSslSocketBackendPrivate::transmit: read" << encryptedBytesRead
                      << "encrypted bytes from the socket";
 #endif
-            // Write encrypted data from the buffer into the read BIO.
+            // Write encrypted data from the buffer into the read BIO
             int writtenToBio = q_BIO_write(readBio, data.constData(), encryptedBytesRead);
 
-            // do the actual read() here and throw away the results.
+            // do the actual read() here and throw away the results
             if (writtenToBio > 0) {
-               // ### TODO: make this cheaper by not making it memcpy. E.g. make it work with
-               // data=0x0 or make it work with seek
+               // ### make this more efficient by not making it do a memcpy
+               // for example, make it work with data=0x0 or make it work with seek
+
                plainSocket->read(data.data(), writtenToBio);
 
             } else {
-               // ### Better error handling.
+               // ### Better error handling
                q->setErrorString(QSslSocket::tr("Unable to decrypt data: %1").formatArg(getErrorsFromOpenSsl()));
                q->setSocketError(QAbstractSocket::UnknownSocketError);
                emit q->error(QAbstractSocket::UnknownSocketError);
+
                return;
             }
 
             transmitting = true;
          }
 
-      // If the connection isn't secured yet, this is the time to retry the connect / accept.
+      // If the connection is not secured yet, this is the time to retry the connect / accept
       if (!connectionEncrypted) {
 
 #if defined(CS_SHOW_DEBUG_NETWORK)
@@ -1034,21 +917,21 @@ void QSslSocketBackendPrivate::transmit()
       }
 
       // If the request is small and the remote host closes the transmission after sending,
-      // there's a chance that startHandshake() will already  have triggered a shutdown.
+      // there is a chance startHandshake() will already have triggered a shutdown
       if (! ssl) {
          continue;
       }
 
-      // We always read everything from the SSL decryption buffers, even if
-      // we have a readBufferMaxSize. There's no point in leaving data there
-      // just so that readBuffer.size() == readBufferMaxSize.
+      // We always read everything from the SSL decryption buffers even if there is a readBufferMaxSize
+      // There is no point in leaving data there, so readBuffer.size() == readBufferMaxSize
 
       int readBytes = 0;
+
       data.resize(4096);
       ::memset(data.data(), 0, data.size());
 
       do {
-         // Do not use SSL_pending()., it is very unreliable.
+         // Do not use SSL_pending(), it is very unreliable
          if ((readBytes = q_SSL_read(ssl, data.data(), data.size())) > 0) {
 
 #if defined(CS_SHOW_DEBUG_NETWORK)
@@ -1060,6 +943,7 @@ void QSslSocketBackendPrivate::transmit()
             if (readyReadEmittedPointer) {
                *readyReadEmittedPointer = true;
             }
+
             emit q->readyRead();
             transmitting = true;
             continue;
@@ -1069,11 +953,11 @@ void QSslSocketBackendPrivate::transmit()
          switch (q_SSL_get_error(ssl, readBytes)) {
             case SSL_ERROR_WANT_READ:
             case SSL_ERROR_WANT_WRITE:
-               // Out of data.
+               // Out of data
                break;
 
             case SSL_ERROR_ZERO_RETURN:
-               // The remote host closed the connection.
+               // remote host closed the connection
 #if defined(CS_SHOW_DEBUG_NETWORK)
                qDebug() << "QSslSocketBackendPrivate::transmit: remote disconnect";
 #endif
@@ -1083,15 +967,17 @@ void QSslSocketBackendPrivate::transmit()
                q->setErrorString(QSslSocket::tr("The TLS/SSL connection has been closed"));
                q->setSocketError(QAbstractSocket::RemoteHostClosedError);
                emit q->error(QAbstractSocket::RemoteHostClosedError);
+
                return;
 
             case SSL_ERROR_SYSCALL:    // some IO error
-            case SSL_ERROR_SSL:    // error in the SSL library
+            case SSL_ERROR_SSL:        // error in the SSL library
                // we do not know exactly what the error is, nor whether we can recover from it,
                // so just return to prevent an endless loop in the outer "while" statement
                q->setErrorString(QSslSocket::tr("Error while reading: %1").formatArg(getErrorsFromOpenSsl()));
                q->setSocketError(QAbstractSocket::UnknownSocketError);
                emit q->error(QAbstractSocket::UnknownSocketError);
+
                return;
 
             default:
@@ -1100,9 +986,11 @@ void QSslSocketBackendPrivate::transmit()
                // SSL_ERROR_WANT_X509_LOOKUP: can only happen with a
                // SSL_CTX_set_client_cert_cb(), which we do not call.
                // So this default case should never be triggered.
+
                q->setErrorString(QSslSocket::tr("Error while reading: %1").formatArg(getErrorsFromOpenSsl()));
                q->setSocketError(QAbstractSocket::UnknownSocketError);
                emit q->error(QAbstractSocket::UnknownSocketError);
+
                break;
          }
 
@@ -1175,12 +1063,15 @@ static QSslError _q_OpenSSL_to_QSslError(int errorCode, const QSslCertificate &c
       case X509_V_ERR_INVALID_CA:
          error = QSslError(QSslError::InvalidCaCertificate, cert);
          break;
+
       case X509_V_ERR_PATH_LENGTH_EXCEEDED:
          error = QSslError(QSslError::PathLengthExceeded, cert);
          break;
+
       case X509_V_ERR_INVALID_PURPOSE:
          error = QSslError(QSslError::InvalidPurpose, cert);
          break;
+
       case X509_V_ERR_CERT_UNTRUSTED:
          error = QSslError(QSslError::CertificateUntrusted, cert);
          break;
@@ -1201,22 +1092,21 @@ bool QSslSocketBackendPrivate::startHandshake()
 {
    Q_Q(QSslSocket);
 
-   // Check if the connection has been established. Get all errors from the
-   // verification stage.
+   // Check if the connection has been established. Get all errors from the verification stage
    _q_sslErrorList()->mutex.lock();
    _q_sslErrorList()->errors.clear();
+
    int result = (mode == QSslSocket::SslClientMode) ? q_SSL_connect(ssl) : q_SSL_accept(ssl);
 
    const QList<QPair<int, int> > &lastErrors = _q_sslErrorList()->errors;
-   if (!lastErrors.isEmpty()) {
+   if (! lastErrors.isEmpty()) {
       storePeerCertificates();
    }
 
    for (int i = 0; i < lastErrors.size(); ++i) {
       const QPair<int, int> &currentError = lastErrors.at(i);
 
-      emit q->peerVerifyError(_q_OpenSSL_to_QSslError(currentError.first,
-                              configuration.peerCertificateChain.value(currentError.second)));
+      emit q->peerVerifyError(_q_OpenSSL_to_QSslError(currentError.first, configuration.peerCertificateChain.value(currentError.second)));
       if (q->state() != QAbstractSocket::ConnectedState) {
          break;
       }
@@ -1225,25 +1115,27 @@ bool QSslSocketBackendPrivate::startHandshake()
    errorList << lastErrors;
    _q_sslErrorList()->mutex.unlock();
 
-   // Connection aborted during handshake phase.
+   // Connection aborted during handshake phase
    if (q->state() != QAbstractSocket::ConnectedState) {
       return false;
    }
 
-   // Check if we're encrypted or not.
+   // Check if we are encrypted or not
    if (result <= 0) {
       switch (q_SSL_get_error(ssl, result)) {
          case SSL_ERROR_WANT_READ:
          case SSL_ERROR_WANT_WRITE:
-            // handshake is not yet complete.
+            // handshake is not yet complete
             break;
 
          default:
             q->setErrorString(QSslSocket::tr("Error during SSL handshake: %1").formatArg(getErrorsFromOpenSsl()));
             q->setSocketError(QAbstractSocket::SslHandshakeFailedError);
+
 #if defined(CS_SHOW_DEBUG_NETWORK)
             qDebug() << "QSslSocketBackendPrivate::startHandshake: error!" << q->errorString();
 #endif
+
             emit q->error(QAbstractSocket::SslHandshakeFailedError);
             q->abort();
       }
@@ -1257,8 +1149,7 @@ bool QSslSocketBackendPrivate::startHandshake()
    // Start translating errors.
    QList<QSslError> errors;
 
-   // check the whole chain for blacklisting (including root, as we check for subjectInfo and
-   // issuer)
+   // check the whole chain for blacklisting (including root, as we check for subjectInfo and issuer)
    for (const QSslCertificate &cert : configuration.peerCertificateChain) {
       if (QSslCertificatePrivate::isBlacklisted(cert)) {
          QSslError error(QSslError::CertificateBlacklisted, cert);
@@ -1271,16 +1162,14 @@ bool QSslSocketBackendPrivate::startHandshake()
       }
    }
 
-   bool doVerifyPeer = configuration.peerVerifyMode == QSslSocket::VerifyPeer
-                       || (configuration.peerVerifyMode == QSslSocket::AutoVerifyPeer
-                           && mode == QSslSocket::SslClientMode);
+   bool doVerifyPeer = configuration.peerVerifyMode == QSslSocket::VerifyPeer ||
+         (configuration.peerVerifyMode == QSslSocket::AutoVerifyPeer && mode == QSslSocket::SslClientMode);
 
    // Check the peer certificate itself. First try the subject's common name
    // (CN) as a wildcard, then try all alternate subject name DNS entries the same way.
 
    if (! configuration.peerCertificate.isNull()) {
-      // but only if we are a client connecting to a server
-      // if we are the server, do not check CN
+      // but only if we are a client connecting to a server, if we are the server, do not check CN
 
       if (mode == QSslSocket::SslClientMode) {
          QString newPeerName = (verificationPeerName.isEmpty () ? q->peerName() : verificationPeerName);
@@ -1325,11 +1214,9 @@ bool QSslSocketBackendPrivate::startHandshake()
       sslErrors = errors;
 
 #ifdef Q_OS_WIN
-      //Skip this if not using system CAs, or if the SSL errors are configured in advance to be ignorable
-      if (doVerifyPeer
-            && s_loadRootCertsOnDemand
-            && allowRootCertOnDemandLoading
-            && !verifyErrorsHaveBeenIgnored()) {
+      // Skip this if not using system CAs, or if the SSL errors are configured in advance to be ignorable
+
+      if (doVerifyPeer && s_loadRootCertsOnDemand && allowRootCertOnDemandLoading && ! verifyErrorsHaveBeenIgnored()) {
 
          // Windows desktop versions starting from vista ship with minimal set of roots and
          // download on demand from the windows update server CA roots that are trusted by MS.
@@ -1387,8 +1274,8 @@ void QSslSocketBackendPrivate::storePeerCertificates()
 {
    // Store the peer certificate and chain. For clients, the peer certificate
    // chain includes the peer certificate; for servers, it doesn't. Both the
-   // peer certificate and the chain may be empty if the peer didn't present
-   // any certificate.
+   // peer certificate and the chain may be empty if the peer didn't present any certificate.
+
    X509 *x509 = q_SSL_get_peer_certificate(ssl);
    configuration.peerCertificate = QSslCertificatePrivate::QSslCertificate_from_X509(x509);
    q_X509_free(x509);
@@ -1409,9 +1296,9 @@ bool QSslSocketBackendPrivate::checkSslErrors()
 
    emit q->sslErrors(sslErrors);
 
-   bool doVerifyPeer = configuration.peerVerifyMode == QSslSocket::VerifyPeer
-                       || (configuration.peerVerifyMode == QSslSocket::AutoVerifyPeer
-                           && mode == QSslSocket::SslClientMode);
+   bool doVerifyPeer = configuration.peerVerifyMode == QSslSocket::VerifyPeer ||
+         (configuration.peerVerifyMode == QSslSocket::AutoVerifyPeer && mode == QSslSocket::SslClientMode);
+
    bool doEmitSslError = !verifyErrorsHaveBeenIgnored();
 
    // check whether we need to emit an SSL handshake error
@@ -1430,9 +1317,9 @@ bool QSslSocketBackendPrivate::checkSslErrors()
 
    return true;
 }
-unsigned int QSslSocketBackendPrivate::tlsPskClientCallback(const char *hint,
-      char *identity, unsigned int max_identity_len,
-      unsigned char *psk, unsigned int max_psk_len)
+
+unsigned int QSslSocketBackendPrivate::tlsPskClientCallback(const char *hint, char *identity,
+      unsigned int max_identity_len, unsigned char *psk, unsigned int max_psk_len)
 {
    QSslPreSharedKeyAuthenticator authenticator;
 
@@ -1445,8 +1332,9 @@ unsigned int QSslSocketBackendPrivate::tlsPskClientCallback(const char *hint,
    authenticator.d->maximumIdentityLength = int(max_identity_len) - 1; // needs to be NUL terminated
    authenticator.d->maximumPreSharedKeyLength = int(max_psk_len);
 
-   // Let the client provide the remaining bits...
+   // Let the client provide the remaining bits
    Q_Q(QSslSocket);
+
    emit q->preSharedKeyAuthenticationRequired(&authenticator);
 
    // No PSK set? Return now to make the handshake fail
@@ -1483,21 +1371,21 @@ void QSslSocketBackendPrivate::fetchCaRootForCert(const QSslCertificate &cert)
    paused = true;
 }
 
-// callback from QWindowsCaRootFetcher, trustedRoot will be invalid (default constructed) if it failed.
+// callback from QWindowsCaRootFetcher, trustedRoot will be invalid (default constructed) if it failed
 void QSslSocketBackendPrivate::_q_caRootLoaded(QSslCertificate cert, QSslCertificate trustedRoot)
 {
    Q_Q(QSslSocket);
 
    if (! trustedRoot.isNull() && ! trustedRoot.isBlacklisted()) {
       if (s_loadRootCertsOnDemand) {
-         //Add the new root cert to default cert list for use by future sockets
+         // Add the new root cert to default cert list for use by future sockets
          QSslSocket::addDefaultCaCertificate(trustedRoot);
       }
 
-      //Add the new root cert to this socket for future connections
+      // Add the new root cert to this socket for future connections
       q->addCaCertificate(trustedRoot);
 
-      //Remove the broken chain ssl errors (as chain is verified by windows)
+      // Remove the broken chain ssl errors (as chain is verified by windows)
       for (int i = sslErrors.count() - 1; i >= 0; --i) {
 
          if (sslErrors.at(i).certificate() == cert) {
@@ -1544,7 +1432,7 @@ class QWindowsCaRootFetcherThread : public QThread
 
    ~QWindowsCaRootFetcherThread() {
       quit();
-      wait(15500); // worst case, a running request can block for 15 seconds
+      wait(15500); // worst case is a running request can block for 15 seconds
    }
 };
 
@@ -1674,7 +1562,7 @@ void QWindowsCaRootFetcher::start()
 void QSslSocketBackendPrivate::disconnectFromHost()
 {
    if (ssl) {
-      if (!shutdown) {
+      if (! shutdown) {
          q_SSL_shutdown(ssl);
          shutdown = true;
          transmit();
@@ -1696,8 +1584,8 @@ void QSslSocketBackendPrivate::disconnected()
       readBufferMaxSize = tmpReadBufferMaxSize;
    }
 
-   //if there is still buffered data in the plain socket, don't destroy the ssl context yet.
-   //it will be destroyed when the socket is deleted.
+   // if there is still buffered data in the plain socket, don't destroy the ssl context yet.
+   // it will be destroyed when the socket is deleted.
 }
 
 QSslCipher QSslSocketBackendPrivate::sessionCipher() const
@@ -1706,14 +1594,7 @@ QSslCipher QSslSocketBackendPrivate::sessionCipher() const
       return QSslCipher();
    }
 
-#if OPENSSL_VERSION_NUMBER >= 0x10000000L
-   // FIXME This is fairly evil, but needed to keep source level compatibility
-   // with the OpenSSL 0.9.x implementation at maximum -- some other functions
-   // don't take a const SSL_CIPHER* when they should
    SSL_CIPHER *sessionCipher = const_cast<SSL_CIPHER *>(q_SSL_get_current_cipher(ssl));
-#else
-   SSL_CIPHER *sessionCipher = q_SSL_get_current_cipher(ssl);
-#endif
 
    return sessionCipher ? QSslCipher_from_SSL_CIPHER(sessionCipher) : QSslCipher();
 }
@@ -1723,6 +1604,7 @@ QSsl::SslProtocol QSslSocketBackendPrivate::sessionProtocol() const
    if (! ssl) {
       return QSsl::UnknownProtocol;
    }
+
    int ver = q_SSL_version(ssl);
 
    switch (ver) {
@@ -1754,13 +1636,7 @@ void QSslSocketBackendPrivate::continueHandshake()
       plainSocket->setReadBufferSize(readBufferMaxSize);
    }
 
-// The q_SSL_session_reused() function _should_ be available in 1.0.2 too,
-// however, I've found 1.0.2u does not have it
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-   if (q_SSL_ctrl((ssl), SSL_CTRL_GET_SESSION_REUSED, 0, nullptr)) {
-#else
    if (q_SSL_session_reused(ssl)) {
-#endif
       configuration.peerSessionShared = true;
    }
 
@@ -1768,6 +1644,7 @@ void QSslSocketBackendPrivate::continueHandshake()
    if (ssl->session && ssl->s3) {
       const char *mk = reinterpret_cast<const char *>(ssl->session->master_key);
       QByteArray masterKey(mk, ssl->session->master_key_length);
+
       const char *random = reinterpret_cast<const char *>(ssl->s3->client_random);
       QByteArray clientRandom(random, SSL3_RANDOM_SIZE);
 
@@ -1804,23 +1681,25 @@ void QSslSocketBackendPrivate::continueHandshake()
 #endif
 
    // Cache this SSL session inside the QSslContext
-   if (!(configuration.sslOptions & QSsl::SslOptionDisableSessionSharing)) {
-      if (!sslContextPointer->cacheSession(ssl)) {
+   if (! (configuration.sslOptions & QSsl::SslOptionDisableSessionSharing)) {
+      if (! sslContextPointer->cacheSession(ssl)) {
          sslContextPointer.clear(); // we could not cache the session
 
       } else {
          // Cache the session for permanent usage as well
-         if (!(configuration.sslOptions & QSsl::SslOptionDisableSessionPersistence)) {
-            if (!sslContextPointer->sessionASN1().isEmpty()) {
+         if (! (configuration.sslOptions & QSsl::SslOptionDisableSessionPersistence)) {
+            if (! sslContextPointer->sessionASN1().isEmpty()) {
                configuration.sslSession = sslContextPointer->sessionASN1();
             }
+
             configuration.sslSessionTicketLifeTimeHint = sslContextPointer->sessionTicketLifeTimeHint();
          }
       }
    }
-#if OPENSSL_VERSION_NUMBER >= 0x1000100fL && !defined(OPENSSL_NO_NEXTPROTONEG)
 
+#if ! defined(OPENSSL_NO_NEXTPROTONEG)
    configuration.nextProtocolNegotiationStatus = sslContextPointer->npnContext().status;
+
    if (sslContextPointer->npnContext().status == QSslConfiguration::NextProtocolNegotiationUnsupported) {
       // we could not agree -> be conservative and use HTTP/1.1
       configuration.nextNegotiatedProtocol = QByteArrayLiteral("http/1.1");
@@ -1861,10 +1740,10 @@ QList<QSslCertificate> QSslSocketBackendPrivate::STACKOFX509_to_QSslCertificates
    return certificates;
 }
 
-QList<QSslError> QSslSocketBackendPrivate::verify(const QList<QSslCertificate> &certificateChain,
-      const QString &hostName)
+QList<QSslError> QSslSocketBackendPrivate::verify(const QList<QSslCertificate> &certificateChain, const QString &hostName)
 {
    QList<QSslError> errors;
+
    if (certificateChain.count() <= 0) {
       errors << QSslError(QSslError::UnspecifiedError);
       return errors;
@@ -1911,45 +1790,35 @@ QList<QSslError> QSslSocketBackendPrivate::verify(const QList<QSslCertificate> &
    STACK_OF(X509) *intermediates = nullptr;
 
    if (certificateChain.length() > 1) {
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-      intermediates = (STACK_OF(X509) *) q_sk_new_null();
-#else
       intermediates = (STACK_OF(X509) *) q_OPENSSL_sk_new_null();
-#endif
 
-      if (!intermediates) {
+      if (! intermediates) {
          q_X509_STORE_free(certStore);
          errors << QSslError(QSslError::UnspecifiedError);
          return errors;
       }
 
       bool first = true;
+
       for (const QSslCertificate &cert : certificateChain) {
          if (first) {
             first = false;
             continue;
          }
 
-#if OPENSSL_VERSION_NUMBER >= 0x10000000L && OPENSSL_VERSION_NUMBER < 0x10100000L
-         q_sk_push( (_STACK *)intermediates, reinterpret_cast<X509 *>(cert.handle()));
-#elif OPENSSL_VERSION_NUMBER >= 0x10100000L
          q_OPENSSL_sk_push( (_STACK *)intermediates, reinterpret_cast<X509 *>(cert.handle()));
-#else
-         q_sk_push( (STACK *)intermediates, reinterpret_cast<char *>(cert.handle()));
-#endif
-
       }
    }
 
    X509_STORE_CTX *storeContext = q_X509_STORE_CTX_new();
-   if (!storeContext) {
+
+   if (! storeContext) {
       q_X509_STORE_free(certStore);
       errors << QSslError(QSslError::UnspecifiedError);
       return errors;
    }
 
-   if (!q_X509_STORE_CTX_init(storeContext, certStore,
-            reinterpret_cast<X509 *>(certificateChain[0].handle()), intermediates)) {
+   if (! q_X509_STORE_CTX_init(storeContext, certStore, reinterpret_cast<X509 *>(certificateChain[0].handle()), intermediates)) {
       q_X509_STORE_CTX_free(storeContext);
       q_X509_STORE_free(certStore);
       errors << QSslError(QSslError::UnspecifiedError);
@@ -1962,14 +1831,7 @@ QList<QSslError> QSslSocketBackendPrivate::verify(const QList<QSslCertificate> &
    (void) q_X509_verify_cert(storeContext);
 
    q_X509_STORE_CTX_free(storeContext);
-
-#if OPENSSL_VERSION_NUMBER >= 0x10000000L && OPENSSL_VERSION_NUMBER < 0x10100000L
-   q_sk_free( (_STACK *) intermediates);
-#elif OPENSSL_VERSION_NUMBER >= 0x10100000L
    q_OPENSSL_sk_free( (_STACK *) intermediates);
-#else
-   q_sk_free( (STACK *) intermediates);
-#endif
 
    // Now process the errors
    const QList<QPair<int, int> > errorList = _q_sslErrorList()->errors;
@@ -2054,12 +1916,7 @@ bool QSslSocketBackendPrivate::importPkcs12(QIODevice *device, QSslKey *key, QSs
    if (! key->d->fromEVP_PKEY(pkey)) {
       qWarning("QSslSocketBackend::importPkcs12() Unable to convert private key");
 
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-      q_sk_pop_free(reinterpret_cast<STACK *>(ca), reinterpret_cast<void(*)(void *)>(q_sk_free));
-#else
       q_OPENSSL_sk_pop_free(reinterpret_cast<STACK *>(ca), reinterpret_cast<void(*)(void *)>(q_OPENSSL_sk_free));
-#endif
-
       q_X509_free(x509);
       q_EVP_PKEY_free(pkey);
       q_PKCS12_free(p12);
@@ -2075,11 +1932,7 @@ bool QSslSocketBackendPrivate::importPkcs12(QIODevice *device, QSslKey *key, QSs
    }
 
    // Clean up
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-   q_sk_pop_free(reinterpret_cast<STACK *>(ca), reinterpret_cast<void(*)(void *)>(q_sk_free));
-#else
    q_OPENSSL_sk_pop_free(reinterpret_cast<STACK *>(ca), reinterpret_cast<void(*)(void *)>(q_OPENSSL_sk_free));
-#endif
 
    q_X509_free(x509);
    q_EVP_PKEY_free(pkey);

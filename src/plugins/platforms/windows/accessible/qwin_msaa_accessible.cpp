@@ -78,11 +78,13 @@ HRESULT STDMETHODCALLTYPE QWindowsEnumerate::QueryInterface(REFIID id, LPVOID *i
 {
     *iface = nullptr;
 
-    if (id == IID_IUnknown)
+    if (id == IID_IUnknown) {
         *iface = static_cast<IUnknown *>(this);
 
-    else if (id == IID_IEnumVARIANT)
+    } else if (id == IID_IEnumVARIANT) {
         *iface = static_cast<IEnumVARIANT *>(this);
+
+    }
 
     if (*iface) {
         AddRef();
@@ -129,8 +131,9 @@ HRESULT STDMETHODCALLTYPE QWindowsEnumerate::Clone(IEnumVARIANT **ppEnum)
 
 HRESULT STDMETHODCALLTYPE QWindowsEnumerate::Next(unsigned long  celt, VARIANT FAR*  rgVar, unsigned long FAR*  pCeltFetched)
 {
-    if (pCeltFetched)
+    if (pCeltFetched) {
         *pCeltFetched = 0;
+    }
 
     ULONG l;
     for (l = 0; l < celt; l++) {
@@ -247,71 +250,88 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::GetIDsOfNames(const _GUID &, w
 
 #else
     // PROPERTIES: Hierarchical
-
-    if (_bstr_t(rgszNames[0]) == _bstr_t(L"accParent"))
+    if (_bstr_t(rgszNames[0]) == _bstr_t(L"accParent")) {
         rgdispid[0] = DISPID_ACC_PARENT;
 
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accChildCount"))
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accChildCount")) {
         rgdispid[0] = DISPID_ACC_CHILDCOUNT;
 
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accChild"))
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accChild")) {
         rgdispid[0] = DISPID_ACC_CHILD;
 
     // PROPERTIES:  Descriptional
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accName("))
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accName(")) {
         rgdispid[0] = DISPID_ACC_NAME;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accValue"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accValue")) {
         rgdispid[0] = DISPID_ACC_VALUE;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accDescription"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accDescription")) {
         rgdispid[0] = DISPID_ACC_DESCRIPTION;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accRole"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accRole")) {
         rgdispid[0] = DISPID_ACC_ROLE;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accState"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accState")) {
         rgdispid[0] = DISPID_ACC_STATE;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accHelp"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accHelp")) {
         rgdispid[0] = DISPID_ACC_HELP;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accHelpTopic"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accHelpTopic")) {
         rgdispid[0] = DISPID_ACC_HELPTOPIC;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accKeyboardShortcut"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accKeyboardShortcut")) {
         rgdispid[0] = DISPID_ACC_KEYBOARDSHORTCUT;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accFocus"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accFocus")) {
         rgdispid[0] = DISPID_ACC_FOCUS;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accSelection"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accSelection")) {
         rgdispid[0] = DISPID_ACC_SELECTION;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accDefaultAction"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accDefaultAction")) {
         rgdispid[0] = DISPID_ACC_DEFAULTACTION;
 
     // METHODS
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accSelect"))
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accSelect")) {
         rgdispid[0] = DISPID_ACC_SELECT;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accLocation"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accLocation")) {
         rgdispid[0] = DISPID_ACC_LOCATION;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accNavigate"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accNavigate")) {
         rgdispid[0] = DISPID_ACC_NAVIGATE;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accHitTest"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accHitTest")) {
         rgdispid[0] = DISPID_ACC_HITTEST;
-    else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accDoDefaultAction"))
+
+    } else if (_bstr_t(rgszNames[0]) == _bstr_t(L"accDoDefaultAction")) {
         rgdispid[0] = DISPID_ACC_DODEFAULTACTION;
-    else
+
+    } else {
         return DISP_E_UNKNOWNINTERFACE;
+    }
 
     return S_OK;
 #endif
 }
 
 HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::Invoke(long dispIdMember, const _GUID &,
-                  unsigned long, unsigned short wFlags, tagDISPPARAMS *pDispParams,
-                  tagVARIANT *pVarResult, tagEXCEPINFO *, unsigned int *)
+      unsigned long, unsigned short wFlags, tagDISPPARAMS *pDispParams,
+      tagVARIANT *pVarResult, tagEXCEPINFO *, unsigned int *)
 {
     HRESULT hr = DISP_E_MEMBERNOTFOUND;
 
-    switch (dispIdMember)
-    {
+    switch (dispIdMember) {
         case DISPID_ACC_PARENT:
             if (wFlags == DISPATCH_PROPERTYGET) {
-                if (!pVarResult)
+                if (! pVarResult) {
                     return E_INVALIDARG;
+                }
+
                 hr = get_accParent(&pVarResult->pdispVal);
+
             } else {
                 hr = DISP_E_MEMBERNOTFOUND;
             }
@@ -319,28 +339,37 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::Invoke(long dispIdMember, cons
 
         case DISPID_ACC_CHILDCOUNT:
             if (wFlags == DISPATCH_PROPERTYGET) {
-                if (!pVarResult)
+                if (! pVarResult) {
                     return E_INVALIDARG;
+                }
+
                 hr = get_accChildCount(&pVarResult->lVal);
+
             } else {
                 hr = DISP_E_MEMBERNOTFOUND;
             }
             break;
 
         case DISPID_ACC_CHILD:
-            if (wFlags == DISPATCH_PROPERTYGET)
+            if (wFlags == DISPATCH_PROPERTYGET) {
                 hr = get_accChild(pDispParams->rgvarg[0], &pVarResult->pdispVal);
-            else
+            } else {
                 hr = DISP_E_MEMBERNOTFOUND;
+            }
+
             break;
 
         case DISPID_ACC_NAME:
-            if (wFlags == DISPATCH_PROPERTYGET)
+            if (wFlags == DISPATCH_PROPERTYGET) {
                 hr = get_accName(pDispParams->rgvarg[0], &pVarResult->bstrVal);
-            else if (wFlags == DISPATCH_PROPERTYPUT)
+
+            } else if (wFlags == DISPATCH_PROPERTYPUT) {
                 hr = put_accName(pDispParams->rgvarg[0], pVarResult->bstrVal);
-            else
+
+            } else {
                 hr = DISP_E_MEMBERNOTFOUND;
+            }
+
             break;
 
         case DISPID_ACC_VALUE:
@@ -456,9 +485,10 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::Invoke(long dispIdMember, cons
             break;
     }
 
-    if (!SUCCEEDED(hr)) {
+    if (! SUCCEEDED(hr)) {
         return hr;
     }
+
     return hr;
 }
 
@@ -486,8 +516,10 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::accHitTest(long xLeft, long yT
 {
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
-    if (!accessible)
+
+    if (! accessible) {
         return E_FAIL;
+    }
 
     const QPoint pos = QHighDpi::fromNativeLocalPosition(QPoint(xLeft, yTop),
           QWindowsAccessibility::windowHelper(accessible));
@@ -504,6 +536,7 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::accHitTest(long xLeft, long yT
 
     } else {
         IAccessible *iface = QWindowsAccessibility::wrap(child);
+
         if (iface) {
             (*pvarID).vt = VT_DISPATCH;
             (*pvarID).pdispVal = iface;
@@ -513,6 +546,7 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::accHitTest(long xLeft, long yT
 
     // Did not find anything
     (*pvarID).vt = VT_EMPTY;
+
     return S_FALSE;
 }
 
@@ -520,17 +554,20 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::accLocation(long *pxLeft, long
 {
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
-    if (!accessible)
+    if (! accessible) {
         return E_FAIL;
+    }
 
     QAccessibleInterface *acc = childPointer(accessible, varID);
-    if (!acc || !acc->isValid())
+    if (!acc || !acc->isValid()) {
         return E_FAIL;
+    }
+
     const QRect rect = QHighDpi::toNativePixels(acc->rect(), QWindowsAccessibility::windowHelper(accessible));
 
-    *pxLeft = rect.x();
-    *pyTop = rect.y();
-    *pcxWidth = rect.width();
+    *pxLeft    = rect.x();
+    *pyTop     = rect.y();
+    *pcxWidth  = rect.width();
     *pcyHeight = rect.height();
 
     return S_OK;
@@ -542,119 +579,129 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::accNavigate(long navDir, VARIA
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
 
-    if (! accessible)
+    if (! accessible) {
         return E_FAIL;
+    }
 
     QAccessibleInterface *acc = nullptr;
 
     switch (navDir) {
-    case NAVDIR_FIRSTCHILD:
-        acc = accessible->child(0);
-        break;
+       case NAVDIR_FIRSTCHILD:
+           acc = accessible->child(0);
+           break;
 
-    case NAVDIR_LASTCHILD:
-        acc = accessible->child(accessible->childCount() - 1);
-        break;
+       case NAVDIR_LASTCHILD:
+           acc = accessible->child(accessible->childCount() - 1);
+           break;
 
-    case NAVDIR_NEXT:
-    case NAVDIR_PREVIOUS:
-        if (! varStart.lVal){
-            QAccessibleInterface *parent = accessible->parent();
-            if (parent && parent->isValid()) {
-                int index = parent->indexOfChild(accessible);
-                index += (navDir == NAVDIR_NEXT) ? 1 : -1;
-                if (index >= 0 && index < parent->childCount())
-                    acc = parent->child(index);
-            }
-        } else {
-            int index = varStart.lVal;
-            index += (navDir == NAVDIR_NEXT) ? 1 : -1;
-            if (index > 0 && index <= accessible->childCount())
-                acc = accessible->child(index - 1);
-        }
-        break;
+       case NAVDIR_NEXT:
+       case NAVDIR_PREVIOUS:
+           if (! varStart.lVal){
+               QAccessibleInterface *parent = accessible->parent();
+               if (parent && parent->isValid()) {
+                   int index = parent->indexOfChild(accessible);
+                   index += (navDir == NAVDIR_NEXT) ? 1 : -1;
 
-    // Geometrical
-    case NAVDIR_UP:
-    case NAVDIR_DOWN:
-    case NAVDIR_LEFT:
-    case NAVDIR_RIGHT: {
-        QAccessibleInterface *pIface = accessible->parent();
-        if (pIface && pIface->isValid()) {
-            const int indexOfOurself = pIface->indexOfChild(accessible);
-            QRect startg = accessible->rect();
-            QPoint startc = startg.center();
-            QAccessibleInterface *candidate = nullptr;
-            unsigned mindist = UINT_MAX;    // will work on screen sizes at least up to 46340x46340
-            const int sibCount = pIface->childCount();
+                   if (index >= 0 && index < parent->childCount()) {
+                       acc = parent->child(index);
+                   }
+               }
 
-            for (int i = 0; i < sibCount; ++i) {
-                QAccessibleInterface *sibling = nullptr;
-                sibling = pIface->child(i);
-                Q_ASSERT(sibling);
-                if (i == indexOfOurself || sibling->state().invisible) {
-                    //ignore ourself and invisible siblings
-                    continue;
-                }
+           } else {
+               int index = varStart.lVal;
+               index += (navDir == NAVDIR_NEXT) ? 1 : -1;
 
-                QRect sibg = sibling->rect();
-                QPoint sibc = sibg.center();
-                QPoint sibp;
-                QPoint startp;
-                QPoint distp;
-                switch (navDir) {
-                case NAVDIR_LEFT:
-                    startp = QPoint(startg.left(), startg.top() + startg.height() / 2);
-                    sibp = QPoint(sibg.right(), sibg.top() + sibg.height() / 2);
-                    if (QPoint(sibc - startc).x() >= 0) {
-                        continue;
-                    }
-                    distp = sibp - startp;
-                    break;
-                case NAVDIR_RIGHT:
-                    startp = QPoint(startg.right(), startg.top() + startg.height() / 2);
-                    sibp = QPoint(sibg.left(), sibg.top() + sibg.height() / 2);
-                    if (QPoint(sibc - startc).x() <= 0) {
-                        continue;
-                    }
-                    distp = sibp - startp;
-                    break;
-                case NAVDIR_UP:
-                    startp = QPoint(startg.left() + startg.width() / 2, startg.top());
-                    sibp = QPoint(sibg.left() + sibg.width() / 2, sibg.bottom());
-                    if (QPoint(sibc - startc).y() >= 0) {
-                        continue;
-                    }
-                    distp = sibp - startp;
-                    break;
-                case NAVDIR_DOWN:
-                    startp = QPoint(startg.left() + startg.width() / 2, startg.bottom());
-                    sibp = QPoint(sibg.left() + sibg.width() / 2, sibg.top());
-                    if (QPoint(sibc - startc).y() <= 0) {
-                        continue;
-                    }
-                    distp = sibp - startp;
-                    break;
-                default:
-                    break;
-                }
+               if (index > 0 && index <= accessible->childCount()) {
+                   acc = accessible->child(index - 1);
+               }
+           }
+           break;
 
-                // Since we're *comparing* (and not measuring) distances, we can compare the
-                // squared distance, (thus, no need to take the sqrt()).
-                unsigned dist = distp.x() * distp.x() + distp.y() * distp.y();
-                if (dist < mindist) {
-                    candidate = sibling;
-                    mindist = dist;
-                }
-            }
-            acc = candidate;
-        }
+       // Geometrical
+       case NAVDIR_UP:
+       case NAVDIR_DOWN:
+       case NAVDIR_LEFT:
+       case NAVDIR_RIGHT: {
+           QAccessibleInterface *pIface = accessible->parent();
+           if (pIface && pIface->isValid()) {
+               const int indexOfOurself = pIface->indexOfChild(accessible);
+               QRect startg = accessible->rect();
+               QPoint startc = startg.center();
+               QAccessibleInterface *candidate = nullptr;
+               unsigned mindist = UINT_MAX;    // will work on screen sizes at least up to 46340x46340
+               const int sibCount = pIface->childCount();
+
+               for (int i = 0; i < sibCount; ++i) {
+                   QAccessibleInterface *sibling = nullptr;
+                   sibling = pIface->child(i);
+
+                   Q_ASSERT(sibling);
+
+                   if (i == indexOfOurself || sibling->state().invisible) {
+                       //ignore ourself and invisible siblings
+                       continue;
+                   }
+
+                   QRect sibg = sibling->rect();
+                   QPoint sibc = sibg.center();
+                   QPoint sibp;
+                   QPoint startp;
+                   QPoint distp;
+
+                   switch (navDir) {
+                      case NAVDIR_LEFT:
+                          startp = QPoint(startg.left(), startg.top() + startg.height() / 2);
+                          sibp = QPoint(sibg.right(), sibg.top() + sibg.height() / 2);
+                          if (QPoint(sibc - startc).x() >= 0) {
+                              continue;
+                          }
+                          distp = sibp - startp;
+                          break;
+                      case NAVDIR_RIGHT:
+                          startp = QPoint(startg.right(), startg.top() + startg.height() / 2);
+                          sibp = QPoint(sibg.left(), sibg.top() + sibg.height() / 2);
+                          if (QPoint(sibc - startc).x() <= 0) {
+                              continue;
+                          }
+                          distp = sibp - startp;
+                          break;
+                      case NAVDIR_UP:
+                          startp = QPoint(startg.left() + startg.width() / 2, startg.top());
+                          sibp = QPoint(sibg.left() + sibg.width() / 2, sibg.bottom());
+                          if (QPoint(sibc - startc).y() >= 0) {
+                              continue;
+                          }
+                          distp = sibp - startp;
+                          break;
+                      case NAVDIR_DOWN:
+                          startp = QPoint(startg.left() + startg.width() / 2, startg.bottom());
+                          sibp = QPoint(sibg.left() + sibg.width() / 2, sibg.top());
+                          if (QPoint(sibc - startc).y() <= 0) {
+                              continue;
+                          }
+                          distp = sibp - startp;
+                          break;
+                      default:
+                          break;
+                   }
+
+                   // Since we're *comparing* (and not measuring) distances, we can compare the
+                   // squared distance, (thus, no need to take the sqrt()).
+                   unsigned dist = distp.x() * distp.x() + distp.y() * distp.y();
+                   if (dist < mindist) {
+                       candidate = sibling;
+                       mindist = dist;
+                   }
+               }
+               acc = candidate;
+           }
+       }
+           break;
+       default:
+           break;
     }
-        break;
-    default:
-        break;
-    }
-    if (!acc) {
+
+    if (! acc) {
         (*pvarEnd).vt = VT_EMPTY;
         return S_FALSE;
     }
@@ -673,11 +720,14 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accChild(VARIANT varChildI
 {
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
-    if (!accessible)
-        return E_FAIL;
 
-    if (varChildID.vt != VT_I4)
+    if (! accessible) {
+        return E_FAIL;
+    }
+
+    if (varChildID.vt != VT_I4) {
         return E_INVALIDARG;
+    }
 
     QAccessibleInterface *acc = childPointer(accessible, varChildID);
     if (acc && acc->isValid()) {
@@ -692,10 +742,13 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accChildCount(long* pcount
 {
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
-    if (!accessible)
+
+    if (! accessible) {
         return E_FAIL;
+    }
 
     *pcountChildren = accessible->childCount();
+
     return S_OK;
 }
 
@@ -703,8 +756,10 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accParent(IDispatch** ppdi
 {
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
-    if (!accessible)
+
+    if (! accessible) {
         return E_FAIL;
+    }
 
     QAccessibleInterface *acc = accessible->parent();
     if (acc) {
@@ -715,6 +770,7 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accParent(IDispatch** ppdi
     }
 
     *ppdispParent = nullptr;
+
     return S_FALSE;
 }
 
@@ -723,16 +779,20 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::accDoDefaultAction(VARIANT var
     (void) varID;
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
-    if (!accessible)
+
+    if (! accessible) {
         return E_FAIL;
+    }
 
     if (QAccessibleActionInterface *actionIface = accessible->actionInterface()) {
         const QString def = actionIface->actionNames().value(0);
-        if (!def.isEmpty()) {
+
+        if (! def.isEmpty()) {
             actionIface->doAction(def);
             return S_OK;
         }
     }
+
     return S_FALSE;
 }
 
@@ -741,8 +801,10 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accDefaultAction(VARIANT v
     (void) varID;
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
-    if (!accessible)
+
+    if (! accessible) {
         return E_FAIL;
+    }
 
     *pszDefaultAction = nullptr;
 
@@ -758,19 +820,25 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accDescription(VARIANT var
 {
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
-    if (!accessible)
-        return E_FAIL;
 
+    if (! accessible) {
+        return E_FAIL;
+    }
 
     QString descr;
+
     if (varID.lVal) {
         QAccessibleInterface *child = childPointer(accessible, varID);
-        if (!child || !child->isValid())
+
+        if (! child || !child->isValid()) {
             return E_FAIL;
+        }
         descr = child->text(QAccessible::Description);
+
     } else {
         descr = accessible->text(QAccessible::Description);
     }
+
     if (descr.size()) {
         *pszDescription = QStringToBSTR(descr);
         return S_OK;
@@ -786,8 +854,9 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accHelp(VARIANT varID, BST
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
 
-    if (!accessible)
+    if (! accessible) {
         return E_FAIL;
+    }
 
     QString help;
 
@@ -823,8 +892,10 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accKeyboardShortcut(VARIAN
 
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
-    if (!accessible)
+
+    if (! accessible) {
         return E_FAIL;
+    }
 
     *pszKeyboardShortcut = nullptr;
 
@@ -853,8 +924,9 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accName(VARIANT varID, BST
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
 
-    if (! accessible)
+    if (! accessible) {
         return E_FAIL;
+    }
 
     QString name;
 
@@ -905,8 +977,9 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accRole(VARIANT varID, VAR
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
 
-    if (!accessible)
+    if (! accessible) {
         return E_FAIL;
+    }
 
     QAccessible::Role role;
     if (varID.lVal) {
@@ -937,6 +1010,7 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accRole(VARIANT varID, VAR
     } else {
         (*pvarRole).vt = VT_EMPTY;
     }
+
     return S_OK;
 }
 
@@ -945,16 +1019,20 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accState(VARIANT varID, VA
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
 
-    if (!accessible)
+    if (! accessible) {
         return E_FAIL;
+    }
 
     QAccessible::State state;
 
     if (varID.lVal) {
         QAccessibleInterface *child = childPointer(accessible, varID);
-        if (!child || !child->isValid())
+        if (! child || ! child->isValid()) {
             return E_FAIL;
+        }
+
         state = child->state();
+
     } else {
         state = accessible->state();
     }
@@ -1063,9 +1141,10 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::accSelect(long flagsSelect, VA
 
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
-    if (!accessible)
-        return E_FAIL;
 
+    if (! accessible) {
+        return E_FAIL;
+    }
     bool res = false;
 
 /*
@@ -1101,8 +1180,10 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accFocus(VARIANT *pvarID)
 {
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
-    if (!accessible)
+
+    if (! accessible) {
         return E_FAIL;
+    }
 
     if (QAccessibleInterface *acc = accessible->focusChild()) {
         if (acc == accessible) {
@@ -1117,7 +1198,9 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accFocus(VARIANT *pvarID)
             }
         }
     }
+
     (*pvarID).vt = VT_EMPTY;
+
     return S_FALSE;
 }
 
@@ -1126,8 +1209,9 @@ HRESULT STDMETHODCALLTYPE QWindowsMsaaAccessible::get_accSelection(VARIANT *pvar
     QAccessibleInterface *accessible = accessibleInterface();
     accessibleDebugClientCalls(accessible);
 
-    if (!accessible)
+    if (! accessible) {
         return E_FAIL;
+    }
 
     int cc = accessible->childCount();
     QVector<int> sel(cc);

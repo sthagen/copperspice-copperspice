@@ -102,30 +102,32 @@ void QWindowsInputContext::reset()
 {
    QPlatformInputContext::reset();
 
-   if (!m_compositionContext.hwnd) {
+   if (! m_compositionContext.hwnd) {
       return;
    }
 
    if (m_compositionContext.isComposing && !m_compositionContext.focusObject.isNull()) {
       QInputMethodEvent event;
-      if (!m_compositionContext.composition.isEmpty()) {
+
+      if (! m_compositionContext.composition.isEmpty()) {
          event.setCommitString(m_compositionContext.composition);
       }
+
       QCoreApplication::sendEvent(m_compositionContext.focusObject, &event);
       endContextComposition();
    }
+
    imeNotifyCancelComposition(m_compositionContext.hwnd);
    doneContext();
 }
 
 void QWindowsInputContext::setFocusObject(QObject *)
 {
-   // ### fixme: On Windows 8.1, it has been observed that the Input context
-   // remains active when this happens resulting in a lock-up. Consecutive
-   // key events still have VK_PROCESSKEY set and are thus ignored.
    if (m_compositionContext.isComposing) {
+      // can happen on Windows 8.1
       reset();
    }
+
    updateEnabled();
 }
 
@@ -262,7 +264,8 @@ static inline void getCompositionStringConvertedRange(HIMC himc, int *selStart, 
 
    // Find the range of bytes with ATTR_TARGET_CONVERTED set.
    char attrBuffer[bufferSize];
-   *selStart = *selLength = 0;
+   *selStart  = 0;
+   *selLength = 0;
 
    if (const int attrLength = ImmGetCompositionString(himc, GCS_COMPATTR, attrBuffer, bufferSize)) {
       int start = 0;

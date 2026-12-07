@@ -322,9 +322,9 @@ EGLConfig QEglConfigChooser::chooseConfig()
       // sizes have been given, take the first, which will be a config with the smaller
       // (e.g. 16-bit) depth.
 
-      for (int i = 0; i < configs.size(); ++i) {
-         if (filterConfig(configs[i])) {
-            return configs.at(i);
+      for (int j = 0; j < configs.size(); ++j) {
+         if (filterConfig(configs[j])) {
+            return configs.at(j);
          }
       }
 
@@ -548,10 +548,11 @@ QSizeF q_physicalScreenSizeFromFb(int framebufferDevice, const QSize &screenSize
       size.setWidth(w <= 0 ? screenResolution.width() * Q_MM_PER_INCH / defaultPhysicalDpi : qreal(w));
       size.setHeight(h <= 0 ? screenResolution.height() * Q_MM_PER_INCH / defaultPhysicalDpi : qreal(h));
 
-      if (w <= 0 || h <= 0)
+      if (w <= 0 || h <= 0) {
          qWarning("Unable to query physical screen size, defaulting to %d dpi.\n"
                   "To override, set QT_QPA_EGLFS_PHYSICAL_WIDTH "
                   "and QT_QPA_EGLFS_PHYSICAL_HEIGHT (in millimeters).", defaultPhysicalDpi);
+      }
    }
 
    return size;

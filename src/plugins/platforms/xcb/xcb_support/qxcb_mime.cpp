@@ -49,9 +49,7 @@ QString QXcbMime::mimeAtomToString(QXcbConnection *connection, xcb_atom_t a)
    }
 
    // special cases for string type
-   if (a == XCB_ATOM_STRING
-      || a == connection->atom(QXcbAtom::UTF8_STRING)
-      || a == connection->atom(QXcbAtom::TEXT)) {
+   if (a == XCB_ATOM_STRING || a == connection->atom(QXcbAtom::UTF8_STRING) || a == connection->atom(QXcbAtom::TEXT)) {
       return QLatin1String("text/plain");
    }
 
@@ -77,23 +75,25 @@ bool QXcbMime::mimeDataForAtom(QXcbConnection *connection, xcb_atom_t a, QMimeDa
       return false;
    }
 
-   bool ret = false;
+   bool retval = false;
+
    *atomFormat = a;
    *dataFormat = 8;
 
-   if ((a == connection->atom(QXcbAtom::UTF8_STRING) || a == XCB_ATOM_STRING || a == connection->atom(QXcbAtom::TEXT))
-      && QInternalMimeData::hasFormatHelper("text/plain", mimeData)) {
+   if ((a == connection->atom(QXcbAtom::UTF8_STRING) || a == XCB_ATOM_STRING || a == connection->atom(QXcbAtom::TEXT)) &&
+         QInternalMimeData::hasFormatHelper("text/plain", mimeData)) {
 
       if (a == connection->atom(QXcbAtom::UTF8_STRING)) {
          *data = QInternalMimeData::renderDataHelper("text/plain", mimeData);
-         ret = true;
+         retval = true;
 
       } else if (a == XCB_ATOM_STRING || a == connection->atom(QXcbAtom::TEXT)) {
          // ICCCM says STRING is latin1
          *data = QString::fromUtf8(QInternalMimeData::renderDataHelper("text/plain", mimeData)).toLatin1();
-         ret = true;
+         retval = true;
       }
-      return ret;
+
+      return retval;
    }
 
    QString atomName = mimeAtomToString(connection, a);
@@ -118,18 +118,18 @@ bool QXcbMime::mimeDataForAtom(QXcbConnection *connection, xcb_atom_t a, QMimeDa
          *dataFormat = 16;
       }
 
-      ret = true;
+      retval = true;
 
    } else if ((a == XCB_ATOM_PIXMAP || a == XCB_ATOM_BITMAP) && mimeData->hasImage()) {
-      ret = true;
+      retval = true;
 
    } else if (atomName == "text/plain" && mimeData->hasFormat("text/uri-list")) {
       // return URLs also as plain text.
       *data = QInternalMimeData::renderDataHelper(atomName, mimeData);
-      ret = true;
+      retval = true;
    }
 
-   return ret;
+   return retval;
 }
 
 QVector<xcb_atom_t> QXcbMime::mimeAtomsForFormat(QXcbConnection *connection, const QString &format)
@@ -202,8 +202,8 @@ QVariant QXcbMime::mimeConvertToFormat(QXcbConnection *connection, xcb_atom_t a,
       const quint8 byte0 = data.at(0);
       const quint8 byte1 = data.at(1);
 
-      if ((byte0 == 0xff && byte1 == 0xfe) || (byte0 == 0xfe && byte1 == 0xff)
-         || (byte0 != 0 && byte1 == 0) || (byte0 == 0 && byte1 != 0)) {
+      if ((byte0 == 0xff && byte1 == 0xfe) || (byte0 == 0xfe && byte1 == 0xff) ||
+            (byte0 != 0 && byte1 == 0) || (byte0 == 0 && byte1 != 0)) {
 
          QTextCodec *codec = QTextCodec::codecForName("UTF-16");
          const QString str = codec->toUnicode(data);

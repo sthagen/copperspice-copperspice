@@ -477,7 +477,11 @@ xcb_window_t QXcbClipboard::requestor() const
    QXcbScreen *platformScreen = screen();
 
    if (!m_requestor && platformScreen) {
-      const int x = 0, y = 0, w = 3, h = 3;
+      const int x = 0;
+      const int y = 0;
+      const int w = 3;
+      const int h = 3;
+
       QXcbClipboard *that = const_cast<QXcbClipboard *>(this);
 
       xcb_window_t window = xcb_generate_id(xcb_connection());
@@ -578,7 +582,7 @@ xcb_atom_t QXcbClipboard::sendSelection(QMimeData *d, xcb_atom_t target, xcb_win
       // don't allow INCR transfers when using MULTIPLE or to
       // Motif clients (since Motif doesn't support INCR)
       static xcb_atom_t motif_clip_temporary = atom(QXcbAtom::CLIP_TEMPORARY);
-      bool allow_incr = property != motif_clip_temporary;
+      bool allow_incr = (property != motif_clip_temporary);
 
       // This 'bool' can be removed once there is a proper fix for QTBUG-32853
       if (m_clipboard_closing) {
@@ -699,7 +703,8 @@ void QXcbClipboard::handleSelectionRequest(xcb_selection_request_event_t *req)
 
    if (req->target == multipleAtom) {
       QByteArray multi_data;
-      if (req->property == XCB_NONE || !clipboardReadProperty(req->requestor, req->property, false, &multi_data,
+
+      if (req->property == XCB_NONE || ! clipboardReadProperty(req->requestor, req->property, false, &multi_data,
             nullptr, &multi_type, &multi_format) || multi_format != 32) {
          // MULTIPLE property not formatted correctly
          xcb_send_event(xcb_connection(), false, req->requestor, XCB_EVENT_MASK_NO_EVENT, (const char *)&event);
@@ -719,39 +724,46 @@ void QXcbClipboard::handleSelectionRequest(xcb_selection_request_event_t *req)
       if (multi) {
          target = multi[imulti].target;
          property = multi[imulti].property;
+
       } else {
          target = req->target;
          property = req->property;
-         if (property == XCB_NONE) { // obsolete client
+
+         if (property == XCB_NONE) {
+            // obsolete client
             property = target;
          }
       }
 
-      xcb_atom_t ret = XCB_NONE;
+      xcb_atom_t retval = XCB_NONE;
       if (target == XCB_NONE || property == XCB_NONE) {
          ;
+
       } else if (target == timestampAtom) {
          if (m_timestamp[mode] != XCB_CURRENT_TIME) {
             xcb_change_property(xcb_connection(), XCB_PROP_MODE_REPLACE, req->requestor,
                property, XCB_ATOM_INTEGER, 32, 1, &m_timestamp[mode]);
-            ret = property;
+
+            retval = property;
+
          } else {
             qWarning("QXcbClipboard: Invalid data timestamp");
          }
 
       } else if (target == targetsAtom) {
-         ret = sendTargetsSelection(d, req->requestor, property);
+         retval = sendTargetsSelection(d, req->requestor, property);
       } else {
-         ret = sendSelection(d, target, req->requestor, property);
+         retval = sendSelection(d, target, req->requestor, property);
       }
 
       if (nmulti > 0) {
-         if (ret == XCB_NONE) {
+         if (retval == XCB_NONE) {
             multi[imulti].property = XCB_NONE;
             multi_writeback = true;
          }
+
       } else {
-         event.property = ret;
+         event.property = retval;
          break;
       }
    }
@@ -830,7 +842,7 @@ bool QXcbClipboard::clipboardReadProperty(xcb_window_t win, xcb_atom_t property,
       return false;
    }
 
-   *type = reply->type;
+   *type   = reply->type;
    *format = reply->format;
 
    bytes_left = reply->bytes_after;
@@ -850,10 +862,10 @@ bool QXcbClipboard::clipboardReadProperty(xcb_window_t win, xcb_atom_t property,
       while (bytes_left) {
          // more to read
 
-         xcb_get_property_cookie_t cookie = Q_XCB_CALL(xcb_get_property(xcb_connection(), false, win, property, XCB_GET_PROPERTY_TYPE_ANY,
-                  offset, maxsize / 4));
+         xcb_get_property_cookie_t propertyCookie = Q_XCB_CALL(xcb_get_property(xcb_connection(), false, win, property,
+               XCB_GET_PROPERTY_TYPE_ANY, offset, maxsize / 4));
 
-         reply = xcb_get_property_reply(xcb_connection(), cookie, nullptr);
+         reply = xcb_get_property_reply(xcb_connection(), propertyCookie, nullptr);
 
          if (! reply || reply->type == XCB_NONE) {
             free(reply);
@@ -992,12 +1004,13 @@ xcb_generic_event_t *QXcbClipboard::waitForClipboardEvent(xcb_window_t win, int 
 
       if (checkManager) {
          xcb_get_selection_owner_cookie_t cookie = xcb_get_selection_owner(xcb_connection(), atom(QXcbAtom::CLIPBOARD_MANAGER));
-         xcb_get_selection_owner_reply_t *reply = xcb_get_selection_owner_reply(xcb_connection(), cookie, nullptr);
+         xcb_get_selection_owner_reply_t *reply  = xcb_get_selection_owner_reply(xcb_connection(), cookie, nullptr);
 
          if (! reply || reply->owner == XCB_NONE) {
             free(reply);
             return nullptr;
          }
+
          free(reply);
       }
 
@@ -1036,7 +1049,7 @@ QByteArray QXcbClipboard::clipboardReadIncrementalProperty(xcb_window_t win, xcb
       // We want to complete the INCR transfer even if we cannot
       // allocate more memory
       buf.resize(nbytes + 1);
-      alloc_error = buf.size() != nbytes + 1;
+      alloc_error = (buf.size() != (nbytes + 1));
    }
 
    for (;;) {
@@ -1123,7 +1136,7 @@ QByteArray QXcbClipboard::getSelection(xcb_atom_t selection, xcb_atom_t target, 
 
    if (clipboardReadProperty(win, property, true, &buf, nullptr, &type, nullptr)) {
       if (type == atom(QXcbAtom::INCR)) {
-         int nbytes = buf.size() >= 4 ? *((int *)buf.data()) : 0;
+         int nbytes = (buf.size() >= 4) ? *((int *)buf.data()) : 0;
          buf = clipboardReadIncrementalProperty(win, property, nbytes, false);
       }
    }

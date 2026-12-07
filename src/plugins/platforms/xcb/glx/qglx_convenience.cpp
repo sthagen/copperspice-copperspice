@@ -119,8 +119,9 @@ GLXFBConfig qglx_findConfig(Display *display, int screen , const QSurfaceFormat 
         checkedForceSoftwareOpenGL = true;
     }
 
-    if (forceSoftwareOpenGL)
+    if (forceSoftwareOpenGL) {
         qputenv("LIBGL_ALWAYS_SOFTWARE", QByteArray("1"));
+    }
 
     bool reduced = true;
     GLXFBConfig chosenConfig = nullptr;
@@ -129,12 +130,14 @@ GLXFBConfig qglx_findConfig(Display *display, int screen , const QSurfaceFormat 
     while (!chosenConfig && reduced) {
         QVector<int> spec = qglx_buildSpec(reducedFormat, drawableBit);
         int confcount = 0;
+
         GLXFBConfig *configs;
         configs = glXChooseFBConfig(display, screen,spec.constData(),&confcount);
-        if (confcount)
-        {
+
+        if (confcount) {
             for (int i = 0; i < confcount; i++) {
                 chosenConfig = configs[i];
+
                 // Make sure we try to get an ARGB visual if the format asked for an alpha:
                 if (reducedFormat.hasAlpha()) {
                     int alphaSize;
@@ -153,24 +156,28 @@ GLXFBConfig qglx_findConfig(Display *display, int screen , const QSurfaceFormat 
 
                         XFree(visual);
 
-                        if (hasAlpha)
-                            break;
+                        if (hasAlpha) {
+                           break;
+                        }
                     }
 
                 } else {
-                    break; // Just choose the first in the list if there's no alpha requested
+                    break; // choose the first in the list if there is no alpha requested
                 }
             }
 
             XFree(configs);
         }
-        if (!chosenConfig)
+
+        if (! chosenConfig) {
             reducedFormat = qglx_reduceSurfaceFormat(reducedFormat,&reduced);
+        }
     }
 
     // unset LIBGL_ALWAYS_SOFTWARE now so other processes don't inherit it
-    if (forceSoftwareOpenGL)
-        qunsetenv("LIBGL_ALWAYS_SOFTWARE");
+    if (forceSoftwareOpenGL) {
+       qunsetenv("LIBGL_ALWAYS_SOFTWARE");
+    }
 
     return chosenConfig;
 }
@@ -190,7 +197,8 @@ XVisualInfo *qglx_findVisualInfo(Display *display, int screen, QSurfaceFormat *f
     // attempt to fall back to glXChooseVisual
     bool reduced = true;
     QSurfaceFormat reducedFormat = *format;
-    while (!visualInfo && reduced) {
+
+    while (! visualInfo && reduced) {
         QVarLengthArray<int, 13> attribs;
         attribs.append(GLX_RGBA);
 
@@ -219,14 +227,17 @@ XVisualInfo *qglx_findVisualInfo(Display *display, int screen, QSurfaceFormat *f
             attribs.append(reducedFormat.depthBufferSize());
         }
 
-        if (reducedFormat.swapBehavior() != QSurfaceFormat::SingleBuffer)
+        if (reducedFormat.swapBehavior() != QSurfaceFormat::SingleBuffer) {
             attribs.append(GLX_DOUBLEBUFFER);
+        }
 
         attribs.append(XNone);
 
         visualInfo = glXChooseVisual(display, screen, attribs.data());
-        if (visualInfo)
+
+        if (visualInfo) {
             *format = reducedFormat;
+        }
 
         reducedFormat = qglx_reduceSurfaceFormat(reducedFormat, &reduced);
     }

@@ -202,13 +202,9 @@ QVariant QGenericUnixTheme::themeHint(ThemeHint hint) const
 class QKdeThemePrivate : public QPlatformThemePrivate
 {
  public:
-   QKdeThemePrivate(const QStringList &kdeDirs, int kdeVersion)
-      : kdeDirs(kdeDirs)
-      , kdeVersion(kdeVersion)
-      , toolButtonStyle(Qt::ToolButtonTextBesideIcon)
-      , toolBarIconSize(0)
-      , singleClick(true)
-      , wheelScrollLines(3)
+   QKdeThemePrivate(const QStringList &x_kdeDirs, int x_kdeVersion)
+      : kdeDirs(x_kdeDirs), kdeVersion(x_kdeVersion), toolButtonStyle(Qt::ToolButtonTextBesideIcon),
+        toolBarIconSize(0), singleClick(true), wheelScrollLines(3)
    { }
 
    static QString kdeGlobals(const QString &kdeDir, int kdeVersion) {
@@ -220,9 +216,13 @@ class QKdeThemePrivate : public QPlatformThemePrivate
    }
 
    void refresh();
+
    static QVariant readKdeSetting(const QString &key, const QStringList &kdeDirs, int kdeVersion,
-      QHash<QString, QSettings *> &kdeSettings);
-   static void readKdeSystemPalette(const QStringList &kdeDirs, int kdeVersion, QHash<QString, QSettings *> &kdeSettings, QPalette *pal);
+         QHash<QString, QSettings *> &kdeSettings);
+
+   static void readKdeSystemPalette(const QStringList &kdeDirs, int kdeVersion,
+         QHash<QString, QSettings *> &kdeSettings, QPalette *pal);
+
    static QFont *kdeFont(const QVariant &fontValue);
    static QStringList kdeIconThemeSearchPaths(const QStringList &kdeDirs);
 
@@ -230,9 +230,11 @@ class QKdeThemePrivate : public QPlatformThemePrivate
    const int kdeVersion;
 
    ResourceHelper resources;
+
    QString iconThemeName;
    QString iconFallbackThemeName;
    QStringList styleNames;
+
    int toolButtonStyle;
    int toolBarIconSize;
    bool singleClick;
@@ -254,17 +256,20 @@ void QKdeThemePrivate::refresh()
    styleNames << "Oxygen" << "fusion" << "windows";
 
    if (kdeVersion >= 5) {
-      iconFallbackThemeName = iconThemeName = "breeze";
+      iconFallbackThemeName = "breeze";
+      iconThemeName         = "breeze";
    } else {
-      iconFallbackThemeName = iconThemeName = "oxygen";
+      iconFallbackThemeName = "oxygen";
+      iconThemeName         = "oxygen";
    }
 
    QHash<QString, QSettings *> kdeSettings;
 
-   QPalette systemPalette = QPalette();
-   readKdeSystemPalette(kdeDirs, kdeVersion, kdeSettings, &systemPalette);
-   resources.palettes[QPlatformTheme::SystemPalette] = new QPalette(systemPalette);
-   //## TODO tooltip color
+   QPalette kdeSystemPalette = QPalette();
+   readKdeSystemPalette(kdeDirs, kdeVersion, kdeSettings, &kdeSystemPalette);
+   resources.palettes[QPlatformTheme::SystemPalette] = new QPalette(kdeSystemPalette);
+
+   // ## tooltip color
 
    const QVariant styleValue = readKdeSetting("widgetStyle", kdeDirs, kdeVersion, kdeSettings);
 
@@ -335,13 +340,15 @@ QVariant QKdeThemePrivate::readKdeSetting(const QString &key, const QStringList 
 {
    for (const QString &kdeDir : kdeDirs) {
       QSettings *settings = kdeSettings.value(kdeDir);
-      if (!settings) {
+
+      if (! settings) {
          const QString kdeGlobalsPath = kdeGlobals(kdeDir, kdeVersion);
          if (QFileInfo(kdeGlobalsPath).isReadable()) {
             settings = new QSettings(kdeGlobalsPath, QSettings::IniFormat);
             kdeSettings.insert(kdeDir, settings);
          }
       }
+
       if (settings) {
          const QVariant value = settings->value(key);
          if (value.isValid()) {
@@ -378,7 +385,9 @@ void QKdeThemePrivate::readKdeSystemPalette(const QStringList &kdeDirs, int kdeV
       // kcolorscheme.cpp: SetDefaultColors
       const QColor defaultWindowBackground(214, 210, 208);
       const QColor defaultButtonBackground(223, 220, 217);
+
       *pal = QPalette(defaultButtonBackground, defaultWindowBackground);
+
       return;
    }
 
@@ -395,19 +404,20 @@ void QKdeThemePrivate::readKdeSystemPalette(const QStringList &kdeDirs, int kdeV
    kdeColor(pal, QPalette::ToolTipBase, readKdeSetting("Colors:Tooltip/BackgroundNormal", kdeDirs, kdeVersion, kdeSettings));
    kdeColor(pal, QPalette::ToolTipText, readKdeSetting("Colors:Tooltip/ForegroundNormal", kdeDirs, kdeVersion, kdeSettings));
 
-   // The above code sets _all_ color roles to "normal" colors. In KDE, the disabled
-   // color roles are calculated by applying various effects described in kdeglobals.
-   // We use a bit simpler approach here, similar logic than in qt_palette_from_color().
+   // The above code sets all color roles to "normal" colors.
+   // In KDE, the disabled color roles are calculated by applying various effects described in kdeglobals.
+   // We use a simpler approach, similar logic than in qt_palette_from_color().
+
    const QColor button = pal->color(QPalette::Button);
    int h, s, v;
    button.getHsv(&h, &s, &v);
 
-   const QBrush whiteBrush = QBrush(Qt::white);
-   const QBrush buttonBrush = QBrush(button);
-   const QBrush buttonBrushDark = QBrush(button.darker(v > 128 ? 200 : 50));
-   const QBrush buttonBrushDark150 = QBrush(button.darker(v > 128 ? 150 : 75));
+   const QBrush whiteBrush          = QBrush(Qt::white);
+   const QBrush buttonBrush         = QBrush(button);
+   const QBrush buttonBrushDark     = QBrush(button.darker(v > 128 ? 200 : 50));
+   const QBrush buttonBrushDark150  = QBrush(button.darker(v > 128 ? 150 : 75));
    const QBrush buttonBrushLight150 = QBrush(button.lighter(v > 128 ? 150 : 75));
-   const QBrush buttonBrushLight = QBrush(button.lighter(v > 128 ? 200 : 50));
+   const QBrush buttonBrushLight    = QBrush(button.lighter(v > 128 ? 200 : 50));
 
    pal->setBrush(QPalette::Disabled, QPalette::WindowText, buttonBrushDark);
    pal->setBrush(QPalette::Disabled, QPalette::ButtonText, buttonBrushDark);
@@ -439,8 +449,8 @@ QFont *QKdeThemePrivate::kdeFont(const QVariant &fontValue)
    if (fontValue.isValid()) {
       // Read font value: Might be a QStringList as KDE stores fonts without quotes.
       // Also retrieve the family for the constructor since we cannot use the
-      // default constructor of QFont, which accesses QApplication::systemFont()
-      // causing recursion.
+      // default constructor of QFont, which accesses QApplication::systemFont() causing recursion.
+
       QString fontDescription;
       QString fontFamily;
 
@@ -458,6 +468,7 @@ QFont *QKdeThemePrivate::kdeFont(const QVariant &fontValue)
 
       if (!fontDescription.isEmpty()) {
          QFont font(fontFamily);
+
          if (font.fromString(fontDescription)) {
             return new QFont(font);
          }
@@ -470,17 +481,18 @@ QFont *QKdeThemePrivate::kdeFont(const QVariant &fontValue)
 
 QStringList QKdeThemePrivate::kdeIconThemeSearchPaths(const QStringList &kdeDirs)
 {
-   QStringList paths = QGenericUnixTheme::xdgIconThemePaths();
+   QStringList retval = QGenericUnixTheme::xdgIconThemePaths();
    const QString iconPath = "/share/icons";
 
    for (const QString &candidate : kdeDirs) {
       const QFileInfo fi(candidate + iconPath);
+
       if (fi.isDir()) {
-         paths.append(fi.absoluteFilePath());
+         retval.append(fi.absoluteFilePath());
       }
    }
 
-   return paths;
+   return retval;
 }
 
 QVariant QKdeTheme::themeHint(QPlatformTheme::ThemeHint hint) const
@@ -605,7 +617,7 @@ QPlatformTheme *QKdeTheme::createKdeTheme()
    return new QKdeTheme(kdeDirs, kdeVersion);
 }
 
-#if !defined(QT_NO_DBUS) && !defined(QT_NO_SYSTEMTRAYICON)
+#if ! defined(QT_NO_DBUS) && ! defined(QT_NO_SYSTEMTRAYICON)
 QPlatformSystemTrayIcon *QKdeTheme::createPlatformSystemTrayIcon() const
 {
    if (isDBusTrayAvailable()) {
@@ -633,14 +645,14 @@ class QGnomeThemePrivate : public QPlatformThemePrivate
    }
 
    void configureFonts(const QString &gtkFontName) const {
-      Q_ASSERT(!systemFont);
+      Q_ASSERT(! systemFont);
 
       const int split = gtkFontName.lastIndexOf(QChar(QChar::Space));
       float size = gtkFontName.mid(split + 1).toFloat();
       QString fontName = gtkFontName.left(split);
 
       systemFont = new QFont(fontName, size);
-      fixedFont = new QFont("monospace", systemFont->pointSize());
+      fixedFont  = new QFont("monospace", systemFont->pointSize());
       fixedFont->setStyleHint(QFont::TypeWriter);
    }
 
@@ -694,7 +706,7 @@ const QFont *QGnomeTheme::font(Font type) const
 {
    Q_D(const QGnomeTheme);
 
-   if (!d->systemFont) {
+   if (! d->systemFont) {
       d->configureFonts(gtkFontName());
    }
 
@@ -751,7 +763,6 @@ QString QGnomeTheme::standardButtonText(int button) const
    return QPlatformTheme::standardButtonText(button);
 }
 
-
 QPlatformTheme *QGenericUnixTheme::createUnixTheme(const QString &name)
 {
    if (name == QGenericUnixTheme::m_name) {
@@ -759,11 +770,12 @@ QPlatformTheme *QGenericUnixTheme::createUnixTheme(const QString &name)
    }
 
 #ifndef QT_NO_SETTINGS
-   if (name == QKdeTheme::m_name)
+   if (name == QKdeTheme::m_name) {
 
       if (QPlatformTheme *kdeTheme = QKdeTheme::createKdeTheme()) {
          return kdeTheme;
       }
+   }
 #endif
 
    if (name == QGnomeTheme::m_name) {
@@ -775,7 +787,7 @@ QPlatformTheme *QGenericUnixTheme::createUnixTheme(const QString &name)
 
 QStringList QGenericUnixTheme::themeNames()
 {
-   QStringList result;
+   QStringList retval;
 
    if (QApplication::desktopSettingsAware()) {
       const QByteArray desktopEnvironment = QApplicationPrivate::platformIntegration()->services()->desktopEnvironment();
@@ -794,25 +806,25 @@ QStringList QGenericUnixTheme::themeNames()
          if (desktopEnvironment == "KDE") {
 
 #ifndef QT_NO_SETTINGS
-            result.push_back(QKdeTheme::m_name);
+            retval.push_back(QKdeTheme::m_name);
 #endif
          } else if (gtkBasedEnvironments.contains(desktopName)) {
             // prefer the GTK2 theme implementation with native dialogs etc.
-            result.push_back("gtk2");
+            retval.push_back("gtk2");
 
             // fallback to the generic Gnome theme if loading the GTK2 theme fails
-            result.push_back(QGnomeTheme::m_name);
+            retval.push_back(QGnomeTheme::m_name);
          }
       }
 
       const QString session = QString::fromUtf8(qgetenv("DESKTOP_SESSION"));
-      if (!session.isEmpty() && session != "default" && ! result.contains(session)) {
-         result.push_back(session);
+      if (! session.isEmpty() && session != "default" && ! retval.contains(session)) {
+         retval.push_back(session);
       }
 
    } // desktopSettingsAware
 
-   result.append(QGenericUnixTheme::m_name);
+   retval.append(QGenericUnixTheme::m_name);
 
-   return result;
+   return retval;
 }

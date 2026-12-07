@@ -170,16 +170,16 @@ bool QXcbDrag::eventFilter(QObject *o, QEvent *e)
 
 void QXcbDrag::startDrag()
 {
-   // #fixme enableEventFilter();
-
    init();
 
    xcb_set_selection_owner(xcb_connection(), connection()->clipboard()->owner(),
       atom(QXcbAtom::XdndSelection), connection()->time());
 
    QStringList fmts = QXcbMime::formatsHelper(drag()->mimeData());
+
    for (int i = 0; i < fmts.size(); ++i) {
       QVector<xcb_atom_t> atoms = QXcbMime::mimeAtomsForFormat(connection(), fmts.at(i));
+
       for (int j = 0; j < atoms.size(); ++j) {
          if (!drag_types.contains(atoms.at(j))) {
             drag_types.append(atoms.at(j));
@@ -187,10 +187,10 @@ void QXcbDrag::startDrag()
       }
    }
 
-   if (drag_types.size() > 3)
+   if (drag_types.size() > 3) {
       xcb_change_property(xcb_connection(), XCB_PROP_MODE_REPLACE, connection()->clipboard()->owner(),
-         atom(QXcbAtom::XdndTypelist),
-         XCB_ATOM_ATOM, 32, drag_types.size(), (const void *)drag_types.constData());
+         atom(QXcbAtom::XdndTypelist), XCB_ATOM_ATOM, 32, drag_types.size(), (const void *)drag_types.constData());
+   }
 
    setUseCompositing(current_virtual_desktop->compositingActive());
    setScreen(current_virtual_desktop->screens().constFirst()->screen());
@@ -243,7 +243,7 @@ xcb_window_t QXcbDrag::findRealWindow(const QPoint &pos, xcb_window_t w, int md,
 
    if (md) {
       xcb_get_window_attributes_cookie_t cookie = xcb_get_window_attributes(xcb_connection(), w);
-      xcb_get_window_attributes_reply_t *reply = xcb_get_window_attributes_reply(xcb_connection(), cookie, nullptr);
+      xcb_get_window_attributes_reply_t *reply  = xcb_get_window_attributes_reply(xcb_connection(), cookie, nullptr);
 
       if (! reply) {
          return 0;
@@ -255,66 +255,79 @@ xcb_window_t QXcbDrag::findRealWindow(const QPoint &pos, xcb_window_t w, int md,
 
       free(reply);
 
-      xcb_get_geometry_cookie_t gcookie = xcb_get_geometry(xcb_connection(), w);
-      xcb_get_geometry_reply_t *greply = xcb_get_geometry_reply(xcb_connection(), gcookie, nullptr);
-      if (!greply) {
+      xcb_get_geometry_cookie_t geo_cookie = xcb_get_geometry(xcb_connection(), w);
+      xcb_get_geometry_reply_t *geo_reply  = xcb_get_geometry_reply(xcb_connection(), geo_cookie, nullptr);
+
+      if (! geo_reply) {
          return 0;
       }
 
-      QRect windowRect(greply->x, greply->y, greply->width, greply->height);
-      free(greply);
-      if (windowRect.contains(pos)) {
-         bool windowContainsMouse = !ignoreNonXdndAwareWindows;
-         {
-            xcb_get_property_cookie_t cookie =
-               Q_XCB_CALL(xcb_get_property(xcb_connection(), false, w, connection()->atom(QXcbAtom::XdndAware),
-                     XCB_GET_PROPERTY_TYPE_ANY, 0, 0));
-            xcb_get_property_reply_t *reply = xcb_get_property_reply(xcb_connection(), cookie, nullptr);
+      QRect windowRect(geo_reply->x, geo_reply->y, geo_reply->width, geo_reply->height);
+      free(geo_reply);
 
-            bool isAware = reply && reply->type != XCB_NONE;
-            free(reply);
+      if (windowRect.contains(pos)) {
+         bool windowContainsMouse = ! ignoreNonXdndAwareWindows;
+
+         {
+            xcb_get_property_cookie_t property_cookie = Q_XCB_CALL(xcb_get_property(xcb_connection(), false,
+                  w, connection()->atom(QXcbAtom::XdndAware), XCB_GET_PROPERTY_TYPE_ANY, 0, 0));
+
+            xcb_get_property_reply_t *property_reply = xcb_get_property_reply(xcb_connection(), property_cookie, nullptr);
+
+            bool isAware = property_reply && property_reply->type != XCB_NONE;
+            free(property_reply);
+
             if (isAware) {
                const QPoint relPos = pos - windowRect.topLeft();
-               // When ShapeInput and ShapeBounding are not set they return a single rectangle with the geometry of the window, this is why we
-               // need to check both here so that in the case one is set and the other is not we still get the correct result.
+
+               // When ShapeInput and ShapeBounding are not set they return a single rectangle
+               // with the geometry of the window, this is why we need to check both here so that
+               // in the case one is set and the other is not we still get the correct result.
+
                if (connection()->hasInputShape()) {
                   windowContainsMouse = windowInteractsWithPosition(xcb_connection(), relPos, w, XCB_SHAPE_SK_INPUT);
                }
+
                if (windowContainsMouse && connection()->hasXShape()) {
                   windowContainsMouse = windowInteractsWithPosition(xcb_connection(), relPos, w, XCB_SHAPE_SK_BOUNDING);
                }
-               if (!connection()->hasInputShape() && !connection()->hasXShape()) {
+
+               if (! connection()->hasInputShape() && ! connection()->hasXShape()) {
                   windowContainsMouse = true;
                }
+
                if (windowContainsMouse) {
                   return w;
                }
             }
          }
 
-         xcb_query_tree_cookie_t cookie = xcb_query_tree (xcb_connection(), w);
-         xcb_query_tree_reply_t *reply = xcb_query_tree_reply(xcb_connection(), cookie, nullptr);
+         xcb_query_tree_cookie_t tree_cookie = xcb_query_tree (xcb_connection(), w);
+         xcb_query_tree_reply_t *tree_reply  = xcb_query_tree_reply(xcb_connection(), tree_cookie, nullptr);
 
-         if (!reply) {
+         if (! tree_reply) {
             return 0;
          }
-         int nc = xcb_query_tree_children_length(reply);
-         xcb_window_t *c = xcb_query_tree_children(reply);
+
+         int nc = xcb_query_tree_children_length(tree_reply);
+         xcb_window_t *c = xcb_query_tree_children(tree_reply);
 
          xcb_window_t r = 0;
-         for (uint i = nc; !r && i--;) {
+
+         for (uint i = nc; ! r && i--;) {
             r = findRealWindow(pos - windowRect.topLeft(), c[i], md - 1, ignoreNonXdndAwareWindows);
          }
 
-         free(reply);
+         free(tree_reply);
+
          if (r) {
             return r;
          }
 
-         // We didn't find a client window. Just use the innermost window.
+         // We did not find a client window, use the innermost window
 
          // No children
-         if ( !windowContainsMouse) {
+         if (! windowContainsMouse) {
             return 0;
          } else {
             return w;
@@ -333,6 +346,7 @@ void QXcbDrag::move(const QPoint &globalPos)
 
    QXcbVirtualDesktop *virtualDesktop = nullptr;
    QPoint cursorPos;
+
    QXcbCursor::queryPointer(connection(), &virtualDesktop, &cursorPos);
    QXcbScreen *screen = virtualDesktop->screenAt(cursorPos);
    QPoint deviceIndependentPos = QHighDpiScaling::mapPositionFromNative(globalPos, screen);
@@ -642,13 +656,17 @@ static Window findXdndAwareParent(Window window)
       // check if window has XdndAware
       Atom type = 0;
       int f;
-      unsigned long n, a;
-      unsigned char *data = 0;
+
+      unsigned long n;
+      unsigned long a;
+      unsigned char *data = nullptr;
+
       if (XGetWindowProperty(X11->display, window, ATOM(XdndAware), 0, 0, False,
             AnyPropertyType, &type, &f, &n, &a, &data) == Success) {
          if (data) {
             XFree(data);
          }
+
          if (type) {
             target = window;
             break;
@@ -660,27 +678,32 @@ static Window findXdndAwareParent(Window window)
       Window parent;
       Window *children;
       uint unused;
-      if (!XQueryTree(X11->display, window, &root, &parent, &children, &unused)) {
+
+      if (! XQueryTree(X11->display, window, &root, &parent, &children, &unused)) {
          break;
       }
+
       if (children) {
          XFree(children);
       }
+
       if (window == root) {
          break;
       }
+
       window = parent;
    }
+
    return target;
 }
 
 // for embedding only
-static QWidget *current_embedding_widget  = 0;
+static QWidget *current_embedding_widget = nullptr;
 static xcb_client_message_event_t last_enter_event;
 
 static bool checkEmbedded(QWidget *w, const XEvent *xe)
 {
-   if (!w) {
+   if (w == nullptr) {
       return false;
    }
 
@@ -688,13 +711,15 @@ static bool checkEmbedded(QWidget *w, const XEvent *xe)
       current_target = ((QExtraWidget *)current_embedding_widget)->extraData()->xDndProxy;
       current_proxy_target = current_target;
       qt_xdnd_send_leave();
-      current_target = 0;
+
+      current_target       = 0;
       current_proxy_target = 0;
       current_embedding_widget = 0;
    }
 
    QWExtra *extra = ((QExtraWidget *)w)->extraData();
-   if (extra && extra->xDndProxy != 0) {
+
+   if (extra != nullptr && extra->xDndProxy != 0) {
 
       if (current_embedding_widget != w) {
 
@@ -705,12 +730,16 @@ static bool checkEmbedded(QWidget *w, const XEvent *xe)
 
       ((XEvent *)xe)->xany.window = extra->xDndProxy;
       XSendEvent(X11->display, extra->xDndProxy, False, NoEventMask, (XEvent *)xe);
+
       if (currentWindow != w) {
          currentWindow = w;
       }
+
       return true;
    }
+
    current_embedding_widget = 0;
+
    return false;
 }
 #endif
@@ -732,9 +761,10 @@ void QXcbDrag::handleEnter(QPlatformWindow *window, const xcb_client_message_eve
    }
 
    xdnd_dragsource = event->data.data32[0];
-   if (!proxy) {
+   if (! proxy) {
       proxy = xdndProxy(connection(), xdnd_dragsource);
    }
+
    current_proxy_target = proxy ? proxy : xdnd_dragsource;
 
    if (event->data.data32[1] & 1) {
@@ -746,6 +776,7 @@ void QXcbDrag::handleEnter(QPlatformWindow *window, const xcb_client_message_eve
 
       if (reply && reply->type != XCB_NONE && reply->format == 32) {
          int length = xcb_get_property_value_length(reply) / 4;
+
          if (length > xdnd_max_type) {
             length = xdnd_max_type;
          }
@@ -800,18 +831,18 @@ void QXcbDrag::handle_xdnd_position(QPlatformWindow *w, const xcb_client_message
       target_time = e->data.data32[3];
    }
 
-   QMimeData *dropData = nullptr;
+   QMimeData *mimeData = nullptr;
    Qt::DropActions supported_actions = Qt::IgnoreAction;
 
    if (currentDrag()) {
-      dropData = currentDrag()->mimeData();
+      mimeData = currentDrag()->mimeData();
       supported_actions = currentDrag()->supportedActions();
    } else {
-      dropData = platformDropData();
+      mimeData = platformDropData();
       supported_actions = Qt::DropActions(toDropAction(e->data.data32[4]));
    }
 
-   QPlatformDragQtResponse qt_response = QWindowSystemInterface::handleDrag(w->window(), dropData, p, supported_actions);
+   QPlatformDragQtResponse qt_response = QWindowSystemInterface::handleDrag(w->window(), mimeData, p, supported_actions);
    QRect answerRect(p + geometry.topLeft(), QSize(1, 1));
    answerRect = qt_response.answerRect().translated(geometry.topLeft()).intersected(geometry);
 
@@ -1037,31 +1068,33 @@ void QXcbDrag::handleDrop(QPlatformWindow *, const xcb_client_message_event_t *e
    }
 
    Qt::DropActions supported_drop_actions;
-   QMimeData *dropData = nullptr;
+   QMimeData *mimeData = nullptr;
 
    if (currentDrag()) {
-      dropData = currentDrag()->mimeData();
+      mimeData = currentDrag()->mimeData();
       supported_drop_actions = Qt::DropActions(l[4]);
    } else {
-      dropData = platformDropData();
+      mimeData = platformDropData();
       supported_drop_actions = accepted_drop_action;
 
       // Drop coming from another app? Update keyboard modifiers.
       QApplicationPrivate::modifier_buttons = QApplication::queryKeyboardModifiers();
    }
 
-   if (! dropData) {
+   if (! mimeData) {
       return;
    }
 
-   // ###
-   //        int at = findXdndDropTransactionByTime(target_time);
-   //        if (at != -1)
-   //            dropData = QDragManager::dragPrivate(X11->dndDropTransactions.at(at).object)->data;
+   //      int at = findXdndDropTransactionByTime(target_time);
+   //      if (at != -1) {
+   //            mimeData = QDragManager::dragPrivate(X11->dndDropTransactions.at(at).object)->data;
+   //      }
+
    // if we can't find it, then use the data in the drag manager
 
-   QPlatformDropQtResponse response = QWindowSystemInterface::handleDrop(currentWindow.data(), dropData, currentPosition,
-         supported_drop_actions);
+   QPlatformDropQtResponse response = QWindowSystemInterface::handleDrop(currentWindow.data(), mimeData,
+         currentPosition, supported_drop_actions);
+
    setExecutedDropAction(response.acceptedAction());
 
    xcb_client_message_event_t finished;
@@ -1257,6 +1290,7 @@ void QXcbDrag::handleSelectionRequest(const xcb_selection_request_event_t *event
 
       if (at == -1) {
          xcb_window_t target = findXdndAwareParent(connection(), event->requestor);
+
          if (target) {
             if (event->time == XCB_CURRENT_TIME && current_target == target) {
                at = -2;

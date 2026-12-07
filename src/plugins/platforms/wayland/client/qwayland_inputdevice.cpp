@@ -106,7 +106,7 @@ void QWaylandInputDevice::handleTouchPoint(int id, double x, double y, Qt::Touch
    // Find out the coordinates for Released events
    bool coordsOk = false;
 
-   if (state == Qt::TouchPointReleased)
+   if (state == Qt::TouchPointReleased) {
       for (auto item : m_touch->m_prevTouchPoints) {
          if (item.id == id) {
             tp.area  = item.area;
@@ -114,6 +114,7 @@ void QWaylandInputDevice::handleTouchPoint(int id, double x, double y, Qt::Touch
             break;
          }
       }
+   }
 
    if (! coordsOk) {
       QWaylandWindow *win = m_touch->m_focus;
@@ -493,7 +494,7 @@ void QWaylandInputDevice::Keyboard::keyboard_key(uint32_t serial, uint32_t time,
 {
    QWaylandWindow *window = m_focus;
    uint32_t code = key + 8;
-   bool isDown   = state != 0;
+   bool isDown   = (state != 0);
 
    QEvent::Type type = isDown ? QEvent::KeyPress : QEvent::KeyRelease;
    QString text;
@@ -797,7 +798,7 @@ void QWaylandInputDevice::Pointer::releaseButtons()
    }
 }
 
-void QWaylandInputDevice::Pointer::pointer_axis(uint32_t time, uint32_t axis, int32_t value)
+void QWaylandInputDevice::Pointer::pointer_axis(uint32_t time, uint32_t newAxis, int32_t value)
 {
    QWaylandWindow *window = m_focus;
 
@@ -812,7 +813,7 @@ void QWaylandInputDevice::Pointer::pointer_axis(uint32_t time, uint32_t axis, in
    // normalize value and inverse axis
    int valueDelta = wl_fixed_to_int(value) * -12;
 
-   if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL) {
+   if (newAxis == WL_POINTER_AXIS_HORIZONTAL_SCROLL) {
       pixelDelta = QPoint();
       angleDelta.setX(valueDelta);
    } else {

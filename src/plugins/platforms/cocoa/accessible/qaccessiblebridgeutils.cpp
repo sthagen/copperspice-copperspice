@@ -31,43 +31,57 @@ namespace QAccessibleBridgeUtils {
 
 static bool performAction(QAccessibleInterface *iface, const QString &actionName)
 {
-    if (QAccessibleActionInterface *actionIface = iface->actionInterface()) {
-        if (actionIface->actionNames().contains(actionName)) {
-            actionIface->doAction(actionName);
-            return true;
-        }
-    }
-    return false;
+   if (QAccessibleActionInterface *actionIface = iface->actionInterface()) {
+      if (actionIface->actionNames().contains(actionName)) {
+         actionIface->doAction(actionName);
+         return true;
+      }
+   }
+
+   return false;
 }
 
 QStringList effectiveActionNames(QAccessibleInterface *iface)
 {
-    QStringList actions;
-    if (QAccessibleActionInterface *actionIface = iface->actionInterface())
-        actions = actionIface->actionNames();
+    QStringList retval;
+
+    if (QAccessibleActionInterface *actionIface = iface->actionInterface()) {
+        retval = actionIface->actionNames();
+    }
 
     if (iface->valueInterface()) {
-        if (!actions.contains(QAccessibleActionInterface::increaseAction()))
-            actions << QAccessibleActionInterface::increaseAction();
-        if (!actions.contains(QAccessibleActionInterface::decreaseAction()))
-            actions << QAccessibleActionInterface::decreaseAction();
+        if (! retval.contains(QAccessibleActionInterface::increaseAction())) {
+            retval << QAccessibleActionInterface::increaseAction();
+        }
+
+        if (! retval.contains(QAccessibleActionInterface::decreaseAction())) {
+            retval << QAccessibleActionInterface::decreaseAction();
+        }
     }
-    return actions;
+
+    return retval;
 }
 
 bool performEffectiveAction(QAccessibleInterface *iface, const QString &actionName)
 {
-    if (!iface)
-        return false;
-    if (performAction(iface, actionName))
-        return true;
-    if (actionName != QAccessibleActionInterface::increaseAction()
-        && actionName != QAccessibleActionInterface::decreaseAction())
-        return false;
+    if (! iface) {
+       return false;
+    }
+
+    if (performAction(iface, actionName)) {
+       return true;
+    }
+
+    if (actionName != QAccessibleActionInterface::increaseAction() && actionName != QAccessibleActionInterface::decreaseAction()) {
+       return false;
+    }
 
     QAccessibleValueInterface *valueIface = iface->valueInterface();
-    if (!valueIface)
+
+    if (! valueIface) {
         return false;
+    }
+
     bool success;
 
     const QVariant currentVariant = valueIface->currentValue();
@@ -75,11 +89,17 @@ bool performEffectiveAction(QAccessibleInterface *iface, const QString &actionNa
 
     if (! success || qFuzzyIsNull(stepSize)) {
         const double min = valueIface->minimumValue().toDouble(&success);
-        if (!success)
+
+        if (! success) {
             return false;
+        }
+
         const double max = valueIface->maximumValue().toDouble(&success);
-        if (!success)
+
+        if (! success) {
             return false;
+        }
+
         stepSize = (max - min) / 10;  // this is pretty arbitrary, we just need to provide something
         const int typ = currentVariant.type();
 
@@ -88,12 +108,19 @@ bool performEffectiveAction(QAccessibleInterface *iface, const QString &actionNa
             stepSize = qCeil(stepSize);
         }
     }
+
     const double current = currentVariant.toDouble(&success);
-    if (!success)
-        return false;
-    if (actionName == QAccessibleActionInterface::decreaseAction())
+
+    if (! success) {
+       return false;
+    }
+
+    if (actionName == QAccessibleActionInterface::decreaseAction()) {
         stepSize = -stepSize;
+    }
+
     valueIface->setCurrentValue(current + stepSize);
+
     return true;
 }
 

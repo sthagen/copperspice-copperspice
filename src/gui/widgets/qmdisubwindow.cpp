@@ -1555,13 +1555,13 @@ QRegion QMdiSubWindowPrivate::getRegion(Operation operation) const
          break;
 
       case BottomLeftResize:
-         region = QRegion(0, height - titleBarHeight, titleBarHeight, titleBarHeight)
-            - QRegion(frameWidth, height - titleBarHeight, cornerConst, cornerConst);
+         region = QRegion(0, height - titleBarHeight, titleBarHeight, titleBarHeight) -
+               QRegion(frameWidth, height - titleBarHeight, cornerConst, cornerConst);
          break;
 
       case BottomRightResize:
-         region = QRegion(width - titleBarHeight, height - titleBarHeight, titleBarHeight, titleBarHeight)
-            - QRegion(width - titleBarHeight, height - titleBarHeight, cornerConst, cornerConst);
+         region = QRegion(width - titleBarHeight, height - titleBarHeight, titleBarHeight, titleBarHeight) -
+               QRegion(width - titleBarHeight, height - titleBarHeight, cornerConst, cornerConst);
          break;
 
       default:
@@ -1573,11 +1573,12 @@ QRegion QMdiSubWindowPrivate::getRegion(Operation operation) const
 
 QMdiSubWindowPrivate::Operation QMdiSubWindowPrivate::getOperation(const QPoint &pos) const
 {
-   OperationInfoMap::const_iterator it;
-   for (it = operationMap.constBegin(); it != operationMap.constEnd(); ++it)
-      if (it.value().region.contains(pos)) {
-         return it.key();
+   for (auto iter = operationMap.constBegin(); iter != operationMap.constEnd(); ++iter) {
+      if (iter.value().region.contains(pos)) {
+         return iter.key();
       }
+   }
+
    return None;
 }
 

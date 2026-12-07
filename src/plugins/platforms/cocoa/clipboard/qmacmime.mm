@@ -90,6 +90,8 @@ QMacInternalPasteboardMime::~QMacInternalPasteboardMime()
 
 int QMacInternalPasteboardMime::count(QMimeData *mimeData)
 {
+   (void) mimeData;
+
    return 1;
 }
 
@@ -100,7 +102,8 @@ class QMacPasteboardMimeAny : public QMacInternalPasteboardMime
    QMacPasteboardMimeAny() : QMacInternalPasteboardMime(MIME_QT_CONVERTOR | MIME_ALL)
    { }
 
-   ~QMacPasteboardMimeAny() { }
+   ~QMacPasteboardMimeAny()
+   { }
 
    QString convertorName() override;
 

@@ -500,9 +500,10 @@ static char *readArrayBuffer(QList<QVariant> &list, char *buffer, short curDim,
    unsigned short strLen = arrayDesc->array_desc_length;
 
    if (curDim != dim) {
-      for (int i = 0; i < numElements[curDim]; ++i)
-         buffer = readArrayBuffer(list, buffer, curDim + 1, numElements,
-               arrayDesc, tc);
+      for (int i = 0; i < numElements[curDim]; ++i) {
+         buffer = readArrayBuffer(list, buffer, curDim + 1, numElements, arrayDesc, tc);
+      }
+
    } else {
       switch (dataType) {
          case blr_varying:
@@ -512,8 +513,9 @@ static char *readArrayBuffer(QList<QVariant> &list, char *buffer, short curDim,
          case blr_text2: {
             int o;
             for (int i = 0; i < numElements[dim]; ++i) {
-               for (o = 0; o < strLen && buffer[o] != 0; ++o )
+               for (o = 0; o < strLen && buffer[o] != 0; ++o) {
                   ;
+               }
 
                if (tc) {
                   valList.append(tc->toUnicode(buffer, o));
@@ -525,33 +527,41 @@ static char *readArrayBuffer(QList<QVariant> &list, char *buffer, short curDim,
             }
             break;
          }
+
          case blr_long:
             valList = toList<long>(&buffer, numElements[dim], static_cast<long *>(0));
             break;
+
          case blr_short:
             valList = toList<short>(&buffer, numElements[dim]);
             break;
+
          case blr_int64:
             valList = toList<qint64>(&buffer, numElements[dim]);
             break;
+
          case blr_float:
             valList = toList<float>(&buffer, numElements[dim]);
             break;
+
          case blr_double:
             valList = toList<double>(&buffer, numElements[dim]);
             break;
+
          case blr_timestamp:
             for (int i = 0; i < numElements[dim]; ++i) {
                valList.append(fromTimeStamp(buffer));
                buffer += sizeof(ISC_TIMESTAMP);
             }
             break;
+
          case blr_sql_time:
             for (int i = 0; i < numElements[dim]; ++i) {
                valList.append(fromTime(buffer));
                buffer += sizeof(ISC_TIME);
             }
             break;
+
          case blr_sql_date:
             for (int i = 0; i < numElements[dim]; ++i) {
                valList.append(fromDate(buffer));
@@ -730,19 +740,23 @@ static char *createArrayBuffer(char *buffer, const QList<QVariant> &list,
                buffer = fillList<double>(buffer, list);
             }
             break;
+
          case QVariant::LongLong:
             buffer = fillList<qint64>(buffer, list);
             break;
+
          case QVariant::ULongLong:
             buffer = fillList<quint64>(buffer, list);
             break;
+
          case QVariant::String:
-            for (i = 0; i < list.size(); ++i)
+            for (i = 0; i < list.size(); ++i) {
                buffer = qFillBufferWithString(buffer, list.at(i).toString(),
-                     arrayDesc->array_desc_length,
-                     arrayDesc->array_desc_dtype == blr_varying,
-                     true, tc);
+                     arrayDesc->array_desc_length, arrayDesc->array_desc_dtype == blr_varying, true, tc);
+            }
+
             break;
+
          case QVariant::Date:
             for (i = 0; i < list.size(); ++i) {
                *((ISC_DATE *)buffer) = toDate(list.at(i).toDate());

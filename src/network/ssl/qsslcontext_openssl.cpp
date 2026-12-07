@@ -93,12 +93,7 @@ init_context:
 
       case QSsl::SslV2:
 #ifndef OPENSSL_NO_SSL2
-
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-         sslContext->ctx = q_SSL_CTX_new(client ? q_SSLv2_client_method() : q_SSLv2_server_method());
-#elif OPENSSL_VERSION_NUMBER >= 0x10100000L
          sslContext->ctx = q_SSL_CTX_new(client ? q_TLS_client_method() : q_TLS_server_method());
-#endif
 
 #else
          // SSL 2 not supported by the system, but chosen deliberately -> error
@@ -109,12 +104,7 @@ init_context:
 
       case QSsl::SslV3:
 #ifndef OPENSSL_NO_SSL3_METHOD
-
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-         sslContext->ctx = q_SSL_CTX_new(client ? q_SSLv3_client_method() : q_SSLv3_server_method());
-#elif OPENSSL_VERSION_NUMBER >= 0x10100000L
          sslContext->ctx = q_SSL_CTX_new(client ? q_TLS_client_method() : q_TLS_server_method());
-#endif
 
 #else
          // SSL 3 not supported by the system, but chosen deliberately -> error
@@ -126,18 +116,14 @@ init_context:
       case QSsl::SecureProtocols:
 
       // SSLv2 and SSLv3 will be disabled by SSL options
-      // But we need q_SSLv23_server_method() otherwise AnyProtocol will be unable to connect on Win32.
+      // But we need q_SSLv23_server_method() otherwise AnyProtocol will be unable to connect on Win32
       case QSsl::TlsV1SslV3:
 
       // SSLv2 will will be disabled by SSL options
       case QSsl::AnyProtocol:
 
       default:
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-         sslContext->ctx = q_SSL_CTX_new(client ? q_SSLv23_client_method() : q_SSLv23_server_method());
-#else
          sslContext->ctx = q_SSL_CTX_new(client ? q_TLS_client_method() : q_TLS_server_method());
-#endif
          break;
 
       case QSsl::TlsV1_0:
@@ -145,84 +131,53 @@ init_context:
          break;
 
       case QSsl::TlsV1_1:
-#if OPENSSL_VERSION_NUMBER >= 0x10001000L
          sslContext->ctx = q_SSL_CTX_new(client ? q_TLSv1_1_client_method() : q_TLSv1_1_server_method());
-#else
-         // TLS 1.1 not supported by the system, but chosen deliberately -> error
-         sslContext->ctx = 0;
-         unsupportedProtocol = true;
-#endif
          break;
 
       case QSsl::TlsV1_2:
-#if OPENSSL_VERSION_NUMBER >= 0x10001000L
          sslContext->ctx = q_SSL_CTX_new(client ? q_TLSv1_2_client_method() : q_TLSv1_2_server_method());
-#else
-         // TLS 1.2 not supported by the system, but chosen deliberately -> error
-         sslContext->ctx = 0;
-         unsupportedProtocol = true;
-#endif
          break;
 
       case QSsl::TlsV1_0_OrLater:
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-         // Specific protocols will be specified via SSL options.
-         sslContext->ctx = q_SSL_CTX_new(client ? q_SSLv23_client_method() : q_SSLv23_server_method());
-#else
          sslContext->ctx = q_SSL_CTX_new(client ? q_TLS_client_method() : q_TLS_server_method());
-#endif
          break;
 
       case QSsl::TlsV1_1_OrLater:
       case QSsl::TlsV1_2_OrLater:
-#if OPENSSL_VERSION_NUMBER >= 0x10001000L && OPENSSL_VERSION_NUMBER < 0x10100000L
-         // Specific protocols will be specified via SSL options.
-         sslContext->ctx = q_SSL_CTX_new(client ? q_SSLv23_client_method() : q_SSLv23_server_method());
-#elif OPENSSL_VERSION_NUMBER >= 0x10100000L
          sslContext->ctx = q_SSL_CTX_new(client ? q_TLS_client_method() : q_TLS_server_method());
-#else
-         // TLS 1.1/1.2 not supported by the system, but chosen deliberately -> error
-         sslContext->ctx = 0;
-         unsupportedProtocol = true;
-#endif
          break;
    }
 
    if (! sslContext->ctx) {
-      // After stopping Flash 10 the SSL library looses its ciphers. Try re-adding them
-      // by re-initializing the library.
-      if (!reinitialized) {
+      // After stopping Flash 10 the SSL library loses its ciphers. Try re-adding them by re-initializing the library
+
+      if (! reinitialized) {
          reinitialized = true;
 
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-         if (q_SSL_library_init() == 1) {
-#else
          if (q_OPENSSL_init_ssl(0, nullptr) == 1 && q_OPENSSL_init_crypto(0, nullptr) == 1) {
-#endif
             goto init_context;
          }
       }
 
       sslContext->errorStr = QSslSocket::tr("Error creating SSL context (%1)")
-                  .formatArg(unsupportedProtocol ? QSslSocket::tr("unsupported protocol") : QSslSocketBackendPrivate::getErrorsFromOpenSsl());
+            .formatArg(unsupportedProtocol ? QSslSocket::tr("unsupported protocol") : QSslSocketBackendPrivate::getErrorsFromOpenSsl());
 
       sslContext->errorCode = QSslError::UnspecifiedError;
+
       return sslContext;
    }
 
-   // Enable bug workarounds.
+   // workaround
    long options = QSslSocketBackendPrivate::setupOpenSslOptions(configuration.protocol(), configuration.d->sslOptions);
    q_SSL_CTX_set_options(sslContext->ctx, options);
 
-#if OPENSSL_VERSION_NUMBER >= 0x10000000L
-   // Tell OpenSSL to release memory early
+   // ask OpenSSL to release memory early
    // http://www.openssl.org/docs/ssl/SSL_CTX_set_mode.html
    if (q_SSLeay() >= 0x10000000L) {
       q_SSL_CTX_set_mode(sslContext->ctx, SSL_MODE_RELEASE_BUFFERS);
    }
-#endif
 
-   // Initialize ciphers
+   // initialize ciphers
    QByteArray cipherString;
    bool first = true;
    QList<QSslCipher> ciphers = sslContext->sslConfiguration.ciphers();
@@ -244,6 +199,7 @@ init_context:
    if (! q_SSL_CTX_set_cipher_list(sslContext->ctx, cipherString.data())) {
       sslContext->errorStr = QSslSocket::tr("Invalid or empty cipher list (%1)").formatArg(QSslSocketBackendPrivate::getErrorsFromOpenSsl());
       sslContext->errorCode = QSslError::UnspecifiedError;
+
       return sslContext;
    }
 
@@ -277,8 +233,8 @@ init_context:
       }
    }
 
-   if (!sslContext->sslConfiguration.localCertificate().isNull()) {
-      // Require a private key as well.
+   if (! sslContext->sslConfiguration.localCertificate().isNull()) {
+      // Require a private key as well
       if (sslContext->sslConfiguration.privateKey().isNull()) {
          sslContext->errorStr = QSslSocket::tr("Cannot provide a certificate with no key, %1").formatArg(QSslSocketBackendPrivate::getErrorsFromOpenSsl());
          sslContext->errorCode = QSslError::UnspecifiedError;
@@ -327,7 +283,7 @@ init_context:
          sslContext->pkey = nullptr;    // do not free the private key, it belongs to QSslKey
       }
 
-      // Check if the certificate matches the private key.
+      // Check if the certificate matches the private key
       if (! q_SSL_CTX_check_private_key(sslContext->ctx)) {
          sslContext->errorStr = QSslSocket::tr("Private key does not certify public key, %1")
                .formatArg(QSslSocketBackendPrivate::getErrorsFromOpenSsl());
@@ -349,14 +305,14 @@ init_context:
       }
    }
 
-   // Initialize peer verification.
+   // Initialize peer verification
    if (sslContext->sslConfiguration.peerVerifyMode() == QSslSocket::VerifyNone) {
       q_SSL_CTX_set_verify(sslContext->ctx, SSL_VERIFY_NONE, nullptr);
    } else {
       q_SSL_CTX_set_verify(sslContext->ctx, SSL_VERIFY_PEER, q_X509Callback);
    }
 
-   // Set verification depth.
+   // Set verification depth
    if (sslContext->sslConfiguration.peerVerifyDepth() != 0) {
       q_SSL_CTX_set_verify_depth(sslContext->ctx, sslContext->sslConfiguration.peerVerifyDepth());
    }
@@ -374,38 +330,27 @@ init_context:
    q_DH_free(dh);
 
 #ifndef OPENSSL_NO_EC
+   // Set temp ECDH params
+   EC_KEY *ecdh = nullptr;
 
-// ECDH is enabled by default since 1.1.0: https://github.com/openssl/openssl/issues/1437
-#if OPENSSL_VERSION_NUMBER >= 0x10002000L && OPENSSL_VERSION_NUMBER <= 0x10100000L
-   if (q_SSLeay() >= 0x10002000L) {
-      q_SSL_CTX_ctrl(sslContext->ctx, SSL_CTRL_SET_ECDH_AUTO, 1, nullptr);
-
-   } else
-
+   ecdh = q_EC_KEY_new_by_curve_name(NID_X9_62_prime256v1);
+   q_SSL_CTX_set_tmp_ecdh(sslContext->ctx, ecdh);
+   q_EC_KEY_free(ecdh);
 #endif
-   {
-      // Set temp ECDH params
-      EC_KEY *ecdh = nullptr;
-
-      ecdh = q_EC_KEY_new_by_curve_name(NID_X9_62_prime256v1);
-      q_SSL_CTX_set_tmp_ecdh(sslContext->ctx, ecdh);
-      q_EC_KEY_free(ecdh);
-   }
-
-#endif // OPENSSL_NO_EC
 
    const QVector<QSslEllipticCurve> qcurves = sslContext->sslConfiguration.ellipticCurves();
 
-   if (!qcurves.isEmpty()) {
+   if (! qcurves.isEmpty()) {
 
-#if OPENSSL_VERSION_NUMBER >= 0x10002000L && !defined(OPENSSL_NO_EC)
+#if ! defined(OPENSSL_NO_EC)
       // Set the curves to be used
+
       if (q_SSLeay() >= 0x10002000L) {
          // SSL_CTX_ctrl wants a non-const pointer as last argument,
          // but let's avoid a copy into a temporary array
 
          if (! q_SSL_CTX_ctrl(sslContext->ctx, SSL_CTRL_SET_CURVES, qcurves.size(),
-                              const_cast<int *>(reinterpret_cast<const int *>(qcurves.data())))) {
+               const_cast<int *>(reinterpret_cast<const int *>(qcurves.data())))) {
 
             sslContext->errorStr  = msgErrorSettingEllipticCurves(QSslSocketBackendPrivate::getErrorsFromOpenSsl());
             sslContext->errorCode = QSslError::UnspecifiedError;
@@ -426,7 +371,7 @@ init_context:
    return sslContext;
 }
 
-#if OPENSSL_VERSION_NUMBER >= 0x1000100fL && ! defined(OPENSSL_NO_NEXTPROTONEG)
+#if ! defined(OPENSSL_NO_NEXTPROTONEG)
 
 static int next_proto_cb(SSL *, unsigned char **out, unsigned char *outlen, const unsigned char *in, unsigned int inlen, void *arg)
 {
@@ -474,14 +419,14 @@ SSL *QSslContext::createSsl()
    SSL *ssl = q_SSL_new(ctx);
    q_SSL_clear(ssl);
 
-   if (!session && !sessionASN1().isEmpty() && !sslConfiguration.testSslOption(QSsl::SslOptionDisableSessionPersistence)) {
+   if (! session && ! sessionASN1().isEmpty() && ! sslConfiguration.testSslOption(QSsl::SslOptionDisableSessionPersistence)) {
       const unsigned char *data = reinterpret_cast<const unsigned char *>(m_sessionASN1.constData());
-      session = q_d2i_SSL_SESSION(nullptr, &data, m_sessionASN1.size());   // refcount is 1 already, set
-      // by function above
+      session = q_d2i_SSL_SESSION(nullptr, &data, m_sessionASN1.size());
    }
 
    if (session) {
       // Try to resume the last session we cached
+
       if (! q_SSL_set_session(ssl, session)) {
          qWarning("QSslContext::createSsl() Unable to set SSL session");
          q_SSL_SESSION_free(session);
@@ -489,7 +434,7 @@ SSL *QSslContext::createSsl()
       }
    }
 
-#if OPENSSL_VERSION_NUMBER >= 0x1000100fL && !defined(OPENSSL_NO_NEXTPROTONEG)
+#if ! defined(OPENSSL_NO_NEXTPROTONEG)
    QList<QByteArray> protocols = sslConfiguration.d->nextAllowedProtocols;
 
    if (! protocols.isEmpty()) {
@@ -506,13 +451,13 @@ SSL *QSslContext::createSsl()
          m_supportedNPNVersions.append(protocols.at(a).size()).append(protocols.at(a));
       }
 
-      m_npnContext.data = reinterpret_cast<unsigned char *>(m_supportedNPNVersions.data());
-      m_npnContext.len = m_supportedNPNVersions.count();
+      m_npnContext.data   = reinterpret_cast<unsigned char *>(m_supportedNPNVersions.data());
+      m_npnContext.len    = m_supportedNPNVersions.count();
       m_npnContext.status = QSslConfiguration::NextProtocolNegotiationNone;
+
       q_SSL_CTX_set_next_proto_select_cb(ctx, next_proto_cb, &m_npnContext);
    }
-
-#endif // OPENSSL_VERSION_NUMBER >= 0x1000100fL ...
+#endif
 
    return ssl;
 }
@@ -545,11 +490,7 @@ bool QSslContext::cacheSession(SSL *ssl)
             qWarning("QSslContext::cacheSession() Unable to store persistent version of SSL session");
          }
 
-#if OPENSSL_VERSION_NUMBER >= 0x10100000L
          m_sessionTicketLifeTimeHint = q_SSL_SESSION_get_ticket_lifetime_hint(session);
-#else
-         m_sessionTicketLifeTimeHint = session->tlsext_tick_lifetime_hint;
-#endif
       }
    }
 

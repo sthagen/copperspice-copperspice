@@ -154,7 +154,7 @@ elseif (MSVC)
    string (REGEX REPLACE "/W3" "" CMAKE_C_FLAGS   "${CMAKE_C_FLAGS}"  )
    string (REGEX REPLACE "/W3" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 
-   add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/utf-8>")
+   add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/Zc:preprocessor>")
 
 else()
    # Linux, Windows (MinGW)
@@ -268,7 +268,7 @@ else()
    message(STATUS "CsSignal was not found, bundled library will be used\n")
 endif()
 
-find_package(OpenSSL 1.0)
+find_package(OpenSSL 1.1)
 set_package_properties(OpenSSL PROPERTIES
    PURPOSE "Required for HTTPS support"
    DESCRIPTION "Support for SSL and TLS"
